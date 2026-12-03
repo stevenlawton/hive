@@ -512,7 +512,7 @@ func (m model) viewList() (string, listLayout) {
 
 	if m.err != nil {
 		content.WriteString("\n")
-		content.WriteString(deadStyle.Render(fmt.Sprintf("  error: %v", m.err)))
+		content.WriteString(deadStyle.Render("  error: " + errOneLine(m.err, m.width)))
 	}
 
 	return content.String(), layout

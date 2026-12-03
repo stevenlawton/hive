@@ -715,6 +715,8 @@ func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	keystroke := msg.Keystroke()
 	key := msg.String()
 
+	m.err = nil
+
 	// Global
 	if key == "ctrl+c" {
 		return m, tea.Quit
@@ -2066,7 +2068,7 @@ func (m model) renderWorkspaceStatusBar() string {
 	}
 
 	if m.err != nil {
-		status += "  " + ui.DeadStyle.Render(m.err.Error())
+		status += "  " + ui.DeadStyle.Render(errOneLine(m.err, m.width))
 	}
 	return ui.StatusBarStyle.Render(status)
 }
@@ -2177,4 +2179,12 @@ func (m *model) busScrollBy(delta int) {
 	if m.busViewTop >= total-page {
 		m.busViewTop = -1
 	}
+}
+
+func errOneLine(err error, width int) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(err.Error()), "\n")
+	if width > 4 {
+		return truncateCells(line, width-4)
+	}
+	return line
 }
