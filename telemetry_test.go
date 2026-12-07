@@ -1167,3 +1167,32 @@ func tabToneByID(t *testing.T, wv *ui.WorkspaceView, id string) ui.TabTone {
 	t.Fatalf("no tab %q", id)
 	return ui.ToneNone
 }
+
+func TestCompactionRebasesCostAndGrowth(t *testing.T) {
+	now := time.Date(2026, 8, 27, 12, 0, 0, 0, time.UTC)
+	cfg := testTelemetryConfig()
+	cfg.WrapupAtCostUSD, cfg.HandoffAtCostUSD = 50, 120
+	prev := SessionSnapshot{SessionID: "s1", CtxTokens: 300000, OpenedAtTokens: 40000, CostUSD: 159}
+
+	var p statuslinePayload
+	p.SessionID = "s1"
+	p.Cost.TotalCostUSD = 160
+	p.ContextWindow.CurrentUsage.CacheReadTokens = 60000
+
+	got := updateSnapshot(prev, p, "hive-x", now)
+	if got.CostBaseUSD != 159 {
+		t.Fatalf("CostBaseUSD = %v, want 159", got.CostBaseUSD)
+	}
+	if got.OpenedAtTokens != got.CtxTokens {
+		t.Errorf("OpenedAtTokens = %d, want rebased to %d", got.OpenedAtTokens, got.CtxTokens)
+	}
+	if v, reason := computeVerdict(got, cfg, now); v != VerdictKeepGoing {
+		t.Errorf("after compaction got %q (%q), want keep_going", v, reason)
+	}
+
+	p.Cost.TotalCostUSD = 300
+	later := updateSnapshot(got, p, "hive-x", now)
+	if later.CostBaseUSD != 159 {
+		t.Errorf("base moved without a compaction: %v", later.CostBaseUSD)
+	}
+}

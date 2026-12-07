@@ -77,6 +77,7 @@ type SessionSnapshot struct {
 	OpenedAtTokens int     `json:"opened_at_tokens"`
 	Growth         float64 `json:"growth,omitempty"`
 	CostUSD        float64 `json:"cost_usd"`
+	CostBaseUSD    float64 `json:"cost_base_usd,omitempty"`
 
 	HasFiveHour      bool    `json:"has_five_hour"`
 	FiveHourPct      float64 `json:"five_hour_pct,omitempty"`
@@ -110,6 +111,16 @@ func (s SessionSnapshot) growth() float64 {
 	return float64(s.CtxTokens) / float64(s.OpenedAtTokens)
 }
 
+func (s SessionSnapshot) windowCostUSD() float64 {
+	return max(0, s.CostUSD-s.CostBaseUSD)
+}
+
+const compactionDropRatio = 0.6
+
+func compacted(prevTokens, tokens int) bool {
+	return prevTokens > 0 && tokens > 0 && float64(tokens) < float64(prevTokens)*compactionDropRatio
+}
+
 // ---------------------------------------------------------------- the verdict
 
 func computeVerdict(s SessionSnapshot, cfg TelemetryConfig, now time.Time) (string, string) {
@@ -132,8 +143,8 @@ func perSessionVerdict(s SessionSnapshot, cfg TelemetryConfig, now time.Time) (s
 	// reached 46% on turn 20 and stopped — at roughly twelve times the cost.
 	// CostUSD is Claude's own total_cost_usd: cumulative, and inclusive of
 	// subagent spend, so it also sees a session whose work happens elsewhere.
-	if cfg.HandoffAtCostUSD > 0 && s.CostUSD >= cfg.HandoffAtCostUSD {
-		return VerdictHandOff, fmt.Sprintf("$%.0f spent — a fresh session re-reads none of it", s.CostUSD)
+	if cfg.HandoffAtCostUSD > 0 && s.windowCostUSD() >= cfg.HandoffAtCostUSD {
+		return VerdictHandOff, fmt.Sprintf("$%.0f spent — a fresh session re-reads none of it", s.windowCostUSD())
 	}
 	// A session left past the cache TTL has had its window evicted: the next
 	// turn re-writes the lot at the 2x price instead of reading it at 0.1x.
@@ -148,8 +159,8 @@ func perSessionVerdict(s SessionSnapshot, cfg TelemetryConfig, now time.Time) (s
 	if g >= cfg.WrapupGrowth {
 		return VerdictWrapUp, fmt.Sprintf("turns ≈%.1f× a fresh session", g)
 	}
-	if cfg.WrapupAtCostUSD > 0 && s.CostUSD >= cfg.WrapupAtCostUSD {
-		return VerdictWrapUp, fmt.Sprintf("$%.0f spent%s", s.CostUSD, growthClause(g))
+	if cfg.WrapupAtCostUSD > 0 && s.windowCostUSD() >= cfg.WrapupAtCostUSD {
+		return VerdictWrapUp, fmt.Sprintf("$%.0f spent%s", s.windowCostUSD(), growthClause(g))
 	}
 	return VerdictKeepGoing, fmt.Sprintf("context %.0f%%%s", s.CtxPct, growthClause(g))
 }
@@ -399,7 +410,11 @@ func updateSnapshot(prev SessionSnapshot, p statuslinePayload, tmuxSession strin
 		s.ProjectDir = p.Cwd
 	}
 
-	if prev.OpenedAtTokens > 0 {
+	s.CostBaseUSD = prev.CostBaseUSD
+	if compacted(prev.CtxTokens, s.CtxTokens) {
+		s.CostBaseUSD = prev.CostUSD
+		s.OpenedAtTokens = s.CtxTokens
+	} else if prev.OpenedAtTokens > 0 {
 		s.OpenedAtTokens = prev.OpenedAtTokens
 	} else {
 		s.OpenedAtTokens = s.CtxTokens
