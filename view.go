@@ -166,6 +166,10 @@ func (m model) View() tea.View {
 						return func() tea.Msg { return dividerPressMsg{index: d} }
 					}
 				}
+				if t, ok := m.paneMouseTarget(mouse.X, mouse.Y); ok {
+					t.kind, t.button, t.mod, t.x, t.y = paneMousePress, mouse.Button, mouse.Mod, mouse.X, mouse.Y
+					return func() tea.Msg { return t }
+				}
 				// Click on split pane → focus it
 				if tab := m.workspace.ActiveTab(); tab != nil {
 					if idx := m.splitHitTest(tab, mouse.X, mouse.Y); idx >= 0 {
@@ -204,6 +208,10 @@ func (m model) View() tea.View {
 				}
 			}
 		case tea.MouseMotionMsg:
+			if m.mouseGrab != nil {
+				ev := paneMouseMsg{kind: paneMouseDrag, mod: mouse.Mod, x: mouse.X, y: mouse.Y}
+				return func() tea.Msg { return ev }
+			}
 			if m.canned.open {
 				row := m.canned.geom.rowAt(mouse.X, mouse.Y)
 				return func() tea.Msg { return cannedHoverMsg{row: row} }
@@ -239,6 +247,10 @@ func (m model) View() tea.View {
 				}
 			}
 		case tea.MouseReleaseMsg:
+			if m.mouseGrab != nil {
+				ev := paneMouseMsg{kind: paneMouseRelease, mod: mouse.Mod, x: mouse.X, y: mouse.Y}
+				return func() tea.Msg { return ev }
+			}
 			if m.draggingDivider >= 0 {
 				return func() tea.Msg { return dividerReleaseMsg{} }
 			}

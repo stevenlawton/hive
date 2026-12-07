@@ -103,6 +103,7 @@ type model struct {
 
 	resizeMode      bool // split-divider resize mode (ctrl+space s), workspace only
 	draggingDivider int  // index of divider being mouse-dragged; -1 when inactive
+	mouseGrab       *paneMouseGrab
 
 	// Todo drawer state (bottom panel over the manager list or the active tab)
 	drawerOpen     bool
@@ -637,6 +638,10 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case dividerReleaseMsg:
 		m.draggingDivider = -1
 		return m, nil
+	case paneCopiedMsg:
+		return m, tea.SetClipboard(msg.text)
+	case paneMouseMsg:
+		return m.handlePaneMouse(msg)
 	case scrollMsg:
 		if m.mode == viewWorkspace {
 			sesName := m.workspace.FocusedSessionName()
