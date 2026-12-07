@@ -70,6 +70,11 @@ type Config struct {
 	Notifications NotificationConfig         `yaml:"notifications"`
 	Telemetry     TelemetryConfig            `yaml:"telemetry"`
 	Workspaces    map[string]WorkspaceConfig `yaml:"workspaces"`
+	Connectors    map[string]ConnectorConfig `yaml:"connectors,omitempty"`
+
+	// ActiveConnectors is Connectors minus the entries that failed validation.
+	// Connectors stays as written so a config rewrite never drops an entry.
+	ActiveConnectors map[string]ConnectorConfig `yaml:"-"`
 }
 
 func LoadConfig(path string) (*Config, error) {
@@ -116,6 +121,8 @@ func LoadConfig(path string) (*Config, error) {
 		cfg.ScratchDir = filepath.Join(home, cfg.ScratchDir[2:])
 	}
 
+	cfg.ActiveConnectors = checkConnectors(cfg.Connectors, cfg.ReposDir, rawEntries)
+
 	cleaned, mergeLog := cleanupWorkspaces(rawEntries, cfg.ReposDir)
 	cfg.Workspaces = cleaned
 
@@ -146,6 +153,7 @@ func decodeConfigNode(root *yaml.Node, cfg *Config) ([]wsEntry, error) {
 	}
 
 	var entries []wsEntry
+	connectors := map[string]ConnectorConfig{}
 	for i := 0; i+1 < len(doc.Content); i += 2 {
 		key := doc.Content[i].Value
 		val := doc.Content[i+1]
@@ -182,6 +190,21 @@ func decodeConfigNode(root *yaml.Node, cfg *Config) ([]wsEntry, error) {
 				}
 				entries = append(entries, wsEntry{key: wsKey, cfg: ws})
 			}
+		case "connectors":
+			if val.Kind != yaml.MappingNode {
+				continue
+			}
+			for j := 0; j+1 < len(val.Content); j += 2 {
+				ckey := val.Content[j].Value
+				var c ConnectorConfig
+				if err := val.Content[j+1].Decode(&c); err != nil {
+					return nil, fmt.Errorf("connectors[%s]: %w", ckey, err)
+				}
+				if _, dup := connectors[ckey]; dup {
+					fmt.Fprintf(os.Stderr, "warning: connector %q is defined twice; the later entry is used\n", ckey)
+				}
+				connectors[ckey] = c
+			}
 		default:
 			// This switch is the only thing that reads the top level: a struct
 			// tag alone decodes nothing here. A key with no case is dropped in
@@ -189,7 +212,30 @@ func decodeConfigNode(root *yaml.Node, cfg *Config) ([]wsEntry, error) {
 			fmt.Fprintf(os.Stderr, "warning: config key %q is not understood and was ignored\n", key)
 		}
 	}
+	cfg.Connectors = connectors
 	return entries, nil
+}
+
+// checkConnectors drops connectors that fail validation, with a warning each,
+// so one bad entry cannot stop hive from booting. A connector key may not
+// equal a directory under repos_dir or a configured workspace key.
+func checkConnectors(all map[string]ConnectorConfig, reposDir string, workspaces []wsEntry) map[string]ConnectorConfig {
+	var repoDirs []string
+	if ents, err := os.ReadDir(reposDir); err == nil {
+		for _, e := range ents {
+			if e.IsDir() {
+				repoDirs = append(repoDirs, e.Name())
+			}
+		}
+	}
+	for _, w := range workspaces {
+		repoDirs = append(repoDirs, w.key)
+	}
+	valid, errs := validConnectors(all, repoDirs)
+	for _, err := range errs {
+		fmt.Fprintf(os.Stderr, "warning: %v; connector ignored\n", err)
+	}
+	return valid
 }
 
 type wsEntry struct {
@@ -339,6 +385,7 @@ type Repo struct {
 	Remote         bool
 	Favourite      bool
 	IsScratch      bool
+	IsConnector    bool
 	IsCollection   bool
 	IsArchived     bool
 	IsWorktree     bool

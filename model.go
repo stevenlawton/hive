@@ -172,16 +172,20 @@ type model struct {
 
 func newModel(cfg *Config, cfgPath string) model {
 	repos := DiscoverRepos(cfg)
+	connectors := DiscoverConnectors(cfg)
 	scratches := DiscoverScratches(cfg)
 	archived := DiscoverArchived(cfg)
 
-	items := make([]repoItem, 0, len(repos)+len(scratches)+len(archived))
+	items := make([]repoItem, 0, len(repos)+len(connectors)+len(scratches)+len(archived))
 	for _, r := range repos {
 		items = append(items, repoItem{repo: r})
 		// Discover worktrees for this repo
 		for _, wt := range DiscoverWorktrees(r) {
 			items = append(items, repoItem{repo: wt})
 		}
+	}
+	for _, r := range connectors {
+		items = append(items, repoItem{repo: r})
 	}
 	for _, r := range scratches {
 		items = append(items, repoItem{repo: r})
@@ -356,7 +360,7 @@ func (m *model) rebuildDisplayOrder() {
 			parentSection[item.repo.DirName] = 2
 		}
 	}
-	var active, favourites, rest, archived []int
+	var active, favourites, rest, connectors, scratches, archived []int
 	for _, idx := range m.filtered {
 		item := m.items[idx]
 
@@ -392,6 +396,10 @@ func (m *model) rebuildDisplayOrder() {
 		}
 
 		switch {
+		case item.repo.IsConnector:
+			connectors = append(connectors, idx)
+		case item.repo.IsScratch:
+			scratches = append(scratches, idx)
 		case item.repo.Favourite:
 			favourites = append(favourites, idx)
 		default:
@@ -402,6 +410,8 @@ func (m *model) rebuildDisplayOrder() {
 	m.displayOrder = append(m.displayOrder, active...)
 	m.displayOrder = append(m.displayOrder, favourites...)
 	m.displayOrder = append(m.displayOrder, rest...)
+	m.displayOrder = append(m.displayOrder, connectors...)
+	m.displayOrder = append(m.displayOrder, scratches...)
 	m.displayOrder = append(m.displayOrder, archived...)
 
 	// Store section for each item so the view doesn't re-derive it
@@ -414,6 +424,12 @@ func (m *model) rebuildDisplayOrder() {
 	}
 	for _, idx := range rest {
 		m.itemSection[idx] = "repos"
+	}
+	for _, idx := range connectors {
+		m.itemSection[idx] = "connectors"
+	}
+	for _, idx := range scratches {
+		m.itemSection[idx] = "scratches"
 	}
 	for _, idx := range archived {
 		m.itemSection[idx] = "archived"
@@ -432,9 +448,10 @@ func (m *model) reloadItems() {
 
 	// Rescan
 	repos := DiscoverRepos(m.cfg)
+	connectors := DiscoverConnectors(m.cfg)
 	scratches := DiscoverScratches(m.cfg)
 
-	m.items = make([]repoItem, 0, len(repos)+len(scratches))
+	m.items = make([]repoItem, 0, len(repos)+len(connectors)+len(scratches))
 	for _, r := range repos {
 		item := repoItem{repo: r}
 		// Restore session state
@@ -445,7 +462,7 @@ func (m *model) reloadItems() {
 		}
 		m.items = append(m.items, item)
 	}
-	for _, r := range scratches {
+	for _, r := range append(connectors, scratches...) {
 		item := repoItem{repo: r}
 		if prev, ok := sessionState[r.DirName]; ok {
 			item.status = prev.status
@@ -955,6 +972,10 @@ func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, m.createScratch()
 	case "p":
 		item := m.selectedItem()
+		if item != nil && item.repo.IsConnector {
+			m.refuseConnector("promoted")
+			return m, nil
+		}
 		if item != nil && item.repo.IsScratch {
 			m.mode = viewPromote
 			m.promote.SetValue("")
@@ -1018,6 +1039,10 @@ func (m model) handleAction(action string) (tea.Model, tea.Cmd) {
 		return m, m.createScratch()
 	case "p":
 		item := m.selectedItem()
+		if item != nil && item.repo.IsConnector {
+			m.refuseConnector("promoted")
+			return m, nil
+		}
 		if item != nil && item.repo.IsScratch {
 			m.mode = viewPromote
 			m.promote.SetValue("")

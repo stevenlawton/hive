@@ -53,6 +53,10 @@ func defaultWorktreeBranch(repoPath string) string {
 // openWorktreePanel shows the worktree creation prompt for the selected repo.
 func (m *model) openWorktreePanel() tea.Cmd {
 	item := m.selectedItem()
+	if item != nil && item.repo.IsConnector {
+		m.refuseConnector("split into a worktree")
+		return nil
+	}
 	if item == nil || item.repo.IsScratch || item.repo.IsCollection || item.repo.IsWorktree || item.isTGSession {
 		return nil
 	}

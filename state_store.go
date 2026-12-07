@@ -153,6 +153,12 @@ func (m *model) restoreState(st SavedState) int {
 		if sess.Name == "" || TmuxHasSession(sess.Name) {
 			continue
 		}
+		if c, ok := m.cfg.ActiveConnectors[sess.Repo]; ok && sess.Name == TmuxSessionName(sess.Repo, false) {
+			if err := StartConnectorSession(sess.Name, c); err == nil {
+				restored++
+			}
+			continue
+		}
 		if _, err := os.Stat(sess.Cwd); err != nil {
 			continue // worktree removed since the checkpoint
 		}

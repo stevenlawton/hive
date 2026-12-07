@@ -1,6 +1,8 @@
 package main
 
 import (
+	"fmt"
+
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 )
@@ -21,6 +23,10 @@ const (
 func (m *model) openEditPanel() tea.Cmd {
 	item := m.selectedItem()
 	if item == nil || item.isTGSession {
+		return nil
+	}
+	if item.repo.IsConnector {
+		m.err = fmt.Errorf("a connector is edited in the config file")
 		return nil
 	}
 

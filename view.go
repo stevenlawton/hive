@@ -739,6 +739,8 @@ func (m model) renderItem(vi viewItem) string {
 		name = sectionStyle.UnsetPadding().Width(36).Render("▸ " + name)
 	} else if vi.item.repo.IsScratch {
 		name = scratchStyle.Width(36).Render(name)
+	} else if vi.item.repo.IsConnector {
+		name = nameStyle.Render("⇄ " + name)
 	} else {
 		name = nameStyle.Render(name)
 	}

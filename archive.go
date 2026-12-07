@@ -14,6 +14,10 @@ func archiveDir(reposDir string) string {
 
 func (m *model) archiveSelected() tea.Cmd {
 	item := m.selectedItem()
+	if item != nil && item.repo.IsConnector {
+		m.refuseConnector("archived")
+		return nil
+	}
 	if item == nil || item.repo.IsScratch || item.repo.IsCollection || item.isTGSession {
 		return nil
 	}

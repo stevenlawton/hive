@@ -223,6 +223,11 @@ func (m *model) openSelected(withClaude bool) tea.Cmd {
 		return nil
 	}
 
+	if item.repo.IsConnector {
+		m.openConnector(item)
+		return nil
+	}
+
 	repo := item.repo
 	sessionName := TmuxSessionName(repo.DirName, false)
 
@@ -309,6 +314,10 @@ func (m *model) toggleRemote() tea.Cmd {
 	if item == nil || item.isTGSession {
 		return nil
 	}
+	if item.repo.IsConnector {
+		m.refuseConnector("run as a remote session")
+		return nil
+	}
 
 	repo := item.repo
 	rcName := TmuxSessionName(repo.DirName, true)
@@ -352,7 +361,7 @@ func (m *model) startConfiguredRemotes() {
 
 func (m *model) toggleRemoteFlag() {
 	item := m.selectedItem()
-	if item == nil || item.repo.IsScratch || item.isTGSession {
+	if item == nil || item.repo.IsScratch || item.repo.IsConnector || item.isTGSession {
 		return
 	}
 
@@ -383,7 +392,7 @@ func (m *model) toggleRemoteFlag() {
 
 func (m *model) toggleFavouriteFlag() {
 	item := m.selectedItem()
-	if item == nil || item.repo.IsScratch || item.isTGSession {
+	if item == nil || item.repo.IsScratch || item.repo.IsConnector || item.isTGSession {
 		return
 	}
 
@@ -401,7 +410,7 @@ func (m *model) toggleFavouriteFlag() {
 
 func (m *model) toggleYoloFlag() {
 	item := m.selectedItem()
-	if item == nil || item.repo.IsScratch || item.isTGSession {
+	if item == nil || item.repo.IsScratch || item.repo.IsConnector || item.isTGSession {
 		return
 	}
 

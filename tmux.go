@@ -84,6 +84,17 @@ func tmuxNewSessionArgs(sessionName, cwd string) []string {
 	return []string{"new-session", "-d", "-s", sessionName, "-c", cwd}
 }
 
+// tmuxNewSessionEnvArgs adds -e KEY=VALUE for each pair, so the shell and
+// everything it starts inherit the variables without them being typed into
+// the pane.
+func tmuxNewSessionEnvArgs(sessionName, cwd string, env []string) []string {
+	args := tmuxNewSessionArgs(sessionName, cwd)
+	for _, kv := range env {
+		args = append(args, "-e", kv)
+	}
+	return args
+}
+
 func tmuxNewSessionWithCmdArgs(sessionName, cwd, command string) []string {
 	return []string{"new-session", "-d", "-s", sessionName, "-c", cwd, command}
 }

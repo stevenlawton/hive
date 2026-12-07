@@ -45,6 +45,42 @@ workspaces:
 
 See [config.example.yaml](config.example.yaml) for all options.
 
+### Connectors
+
+A connector is a long-lived Claude session that talks to an external system
+through an MCP server, such as a game chat bridge. It is listed in its own
+`connectors` group between the repos and the scratches, marked with `⇄`.
+Unlike a scratch it is configured, persistent, and never cleared.
+
+```yaml
+connectors:
+  game-chat:
+    name: "Game chat"                  # optional, default is the key
+    short: "GC"                        # optional, default is the key upper-cased, 3 chars
+    color: "#4ecdc4"                   # optional
+    dir: ~/repos/game-chat             # required; created on first start
+    command: claude --continue         # optional, default is claude
+    env:                               # optional
+      GAMECHAT_AGENT: claude
+    env_file: ~/.config/gamechat/env   # optional, KEY=VALUE lines
+```
+
+`enter` starts the session in `dir` (or opens the running one) with `env` and
+`env_file` set in the tmux session, so claude and its MCP servers inherit them.
+`env` wins over `env_file` on a clash. `env_file` takes `KEY=VALUE` lines, `#`
+comments, an optional `export ` prefix and one pair of quotes around the value;
+keep tokens there so they stay out of the config. They are not shown in hive
+and not written to hive's logs or error messages, but they are passed to tmux
+as `-e` arguments, so they are visible in `ps` for the instant tmux starts.
+
+The tmux session is named `hive-<key>`, survives hive restarts and is picked up
+again on start. `x` kills the session and leaves `dir` alone. Archive, promote,
+worktree, remote and edit do nothing for a connector; edit the config file
+instead. A connector needs a `dir`, a key that is not a directory name under
+`repos_dir` or a workspace key, a key that does not start with `scratch-` or
+`rc-`, and `env` keys that are valid identifiers. One that fails is ignored
+with a warning on stderr.
+
 ## Keybindings
 
 ### Manager view

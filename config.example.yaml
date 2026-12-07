@@ -77,3 +77,20 @@ workspaces:
     short: "SP"
     color: "#c792ea"
     favourite: true
+
+# Connectors: long-lived claude sessions that talk to an external system through
+# an MCP server. Listed after the repos, never cleared, archived or promoted.
+# Key = tmux session name (hive-<key>); it must not be a repos_dir directory
+# name, and must not start with "scratch-" or "rc-".
+connectors:
+  game-chat:
+    name: "Game chat"            # optional, default is the key
+    short: "GC"                  # optional, default is the key upper-cased, 3 chars
+    color: "#4ecdc4"             # optional
+    dir: ~/repos/game-chat       # required; ~ is expanded; created on first start
+    command: claude              # optional, default is claude; arguments allowed,
+                                 # e.g. "claude --continue"
+    env:                         # optional; set in the tmux session, so claude and
+      GAMECHAT_AGENT: claude     # its MCP servers inherit them
+    env_file: ~/.config/gamechat/env  # optional; KEY=VALUE lines read at start, for
+                                      # tokens kept out of this file. env wins on a clash.
