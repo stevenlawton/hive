@@ -128,6 +128,11 @@ func (m model) handlePaneMouse(msg paneMouseMsg) (tea.Model, tea.Cmd) {
 		if col < 0 || row < 0 || col >= msg.width || row >= msg.height {
 			return m, nil
 		}
+		if g := m.mouseGrab; g != nil {
+			code, _ := sgrMouseButton(g.button)
+			_ = TmuxSendMouse(g.session, sgrMouseSeq(code, 1, 1, true))
+			m.mouseGrab = nil
+		}
 		if !TmuxPaneWantsMouse(msg.session) {
 			return m, nil
 		}

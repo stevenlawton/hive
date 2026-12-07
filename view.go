@@ -247,7 +247,7 @@ func (m model) View() tea.View {
 				}
 			}
 		case tea.MouseReleaseMsg:
-			if m.mouseGrab != nil {
+			if m.mode == viewWorkspace && !m.canned.open && m.draggingDivider < 0 {
 				ev := paneMouseMsg{kind: paneMouseRelease, mod: mouse.Mod, x: mouse.X, y: mouse.Y}
 				return func() tea.Msg { return ev }
 			}
