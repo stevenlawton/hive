@@ -22,6 +22,7 @@ type busRuntime struct {
 	cancel   context.CancelFunc
 	peerFn   func() []bus.Peer
 	inFlight map[string]bool // peer name → responder currently running
+	socket   *bus.SocketDelivery
 }
 
 func newBusRuntime(b *bus.Bus) *busRuntime {
@@ -31,6 +32,37 @@ func newBusRuntime(b *bus.Bus) *busRuntime {
 		hiveBin:  exe,
 		inFlight: make(map[string]bool),
 	}
+}
+
+// SetSocketTargets enables pushing announcements straight into the named live
+// Claude sessions. An empty list leaves delivery to the inbox hooks.
+func (r *busRuntime) SetSocketTargets(targets []string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(targets) == 0 || r.bus == nil {
+		r.socket = nil
+		return
+	}
+	b := r.bus
+	r.socket = &bus.SocketDelivery{
+		Allow:  targets,
+		Repo:   bus.CachedRepoRoot(),
+		Parent: b.Find,
+		Prev:   func(id string) string { return prevID(b.All(), id) },
+	}
+	if seen, err := bus.OpenSeenStore(); err == nil {
+		r.socket.Seen = seen
+	}
+}
+
+// prevID returns the id of the announcement logged just before id, or "".
+func prevID(all []bus.Announcement, id string) string {
+	for i, m := range all {
+		if m.ID == id && i > 0 {
+			return all[i-1].ID
+		}
+	}
+	return ""
 }
 
 // SetPeerSource installs the callback used to list currently-active
@@ -87,6 +119,13 @@ func (r *busRuntime) Stop() {
 // For each active peer (excluding the sender), it spawns a one-shot
 // `claude -p` responder. Loop guard: replies don't trigger responders.
 func (r *busRuntime) handleNewMessage(ctx context.Context, msg bus.Announcement, peers []bus.Peer) {
+	r.mu.Lock()
+	sock := r.socket
+	r.mu.Unlock()
+	if sock != nil {
+		go sock.Deliver(ctx, msg, bus.LoadSessions(bus.SessionsDir()))
+	}
+
 	if !shouldTriggerResponders(msg) {
 		return
 	}

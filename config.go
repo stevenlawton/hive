@@ -64,13 +64,17 @@ type Config struct {
 	ReposDir string `yaml:"repos_dir"`
 	// WebPort serves the backlog over HTTP alongside the TUI. 0 or absent is
 	// off; the URL with its token is printed on start.
-	WebPort       int                        `yaml:"web_port,omitempty"`
-	ScratchDir    string                     `yaml:"scratch_dir"`
-	DefaultAction string                     `yaml:"default_action"`
-	Notifications NotificationConfig         `yaml:"notifications"`
-	Telemetry     TelemetryConfig            `yaml:"telemetry"`
-	Workspaces    map[string]WorkspaceConfig `yaml:"workspaces"`
-	Connectors    map[string]ConnectorConfig `yaml:"connectors,omitempty"`
+	WebPort int `yaml:"web_port,omitempty"`
+	// BusSocketTargets lists the live Claude sessions that bus announcements
+	// are pushed into directly, by session name, tmux session or sender id.
+	// "*" means all. Empty leaves delivery to the inbox hooks.
+	BusSocketTargets []string                   `yaml:"bus_socket_targets,omitempty"`
+	ScratchDir       string                     `yaml:"scratch_dir"`
+	DefaultAction    string                     `yaml:"default_action"`
+	Notifications    NotificationConfig         `yaml:"notifications"`
+	Telemetry        TelemetryConfig            `yaml:"telemetry"`
+	Workspaces       map[string]WorkspaceConfig `yaml:"workspaces"`
+	Connectors       map[string]ConnectorConfig `yaml:"connectors,omitempty"`
 
 	// ActiveConnectors is Connectors minus the entries that failed validation.
 	// Connectors stays as written so a config rewrite never drops an entry.
@@ -163,6 +167,10 @@ func decodeConfigNode(root *yaml.Node, cfg *Config) ([]wsEntry, error) {
 		case "web_port":
 			if err := val.Decode(&cfg.WebPort); err != nil {
 				return nil, fmt.Errorf("web_port: %w", err)
+			}
+		case "bus_socket_targets":
+			if err := val.Decode(&cfg.BusSocketTargets); err != nil {
+				return nil, fmt.Errorf("bus_socket_targets: %w", err)
 			}
 		case "scratch_dir":
 			cfg.ScratchDir = val.Value

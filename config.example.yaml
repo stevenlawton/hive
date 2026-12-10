@@ -94,3 +94,8 @@ connectors:
       GAMECHAT_AGENT: claude     # its MCP servers inherit them
     env_file: ~/.config/gamechat/env  # optional; KEY=VALUE lines read at start, for
                                       # tokens kept out of this file. env wins on a clash.
+
+# Push bus announcements straight into live Claude sessions over their
+# messaging sockets. Names match a session's registry name, tmux session or
+# sender id; "*" means all. Leave empty to rely on the inbox hooks.
+# bus_socket_targets: ["scratch-20261208-001-6d"]

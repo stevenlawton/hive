@@ -214,6 +214,7 @@ func newModel(cfg *Config, cfgPath string) model {
 		fmt.Fprintf(os.Stderr, "warning: bus unavailable: %v\n", busErr)
 	}
 	busRt := newBusRuntime(busClient)
+	busRt.SetSocketTargets(cfg.BusSocketTargets)
 
 	if d, err := time.ParseDuration(cfg.Notifications.DesktopDelay); err == nil {
 		ApplyDesktopDelay(d)
