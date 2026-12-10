@@ -67,6 +67,9 @@ func main() {
 		if err := bus.InstallClaudeMd(exe); err != nil {
 			fmt.Fprintf(os.Stderr, "warning: failed to install CLAUDE.md section: %v\n", err)
 		}
+		if err := bus.InstallBusSkill(); err != nil {
+			fmt.Fprintf(os.Stderr, "warning: failed to install bus skill: %v\n", err)
+		}
 		if err := bus.InstallMCPServer(exe); err != nil {
 			fmt.Fprintf(os.Stderr, "warning: failed to install bus MCP server: %v\n", err)
 		}

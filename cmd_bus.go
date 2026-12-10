@@ -438,6 +438,9 @@ func busHookCmd(args []string) int {
 			fmt.Fprintf(os.Stderr, "install CLAUDE.md section: %v\n", err)
 			return 1
 		}
+		if err := bus.InstallBusSkill(); err != nil {
+			fmt.Fprintf(os.Stderr, "warning: failed to install bus skill: %v\n", err)
+		}
 		if err := bus.InstallMCPServer(exe); err != nil {
 			fmt.Fprintf(os.Stderr, "install MCP server: %v\n", err)
 			return 1
