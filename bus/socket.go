@@ -158,7 +158,7 @@ func (d *SocketDelivery) allowed(s Session) bool {
 // wakes reports whether msg is worth starting a turn in an idle session. The
 // rest wait for the session's next prompt, where the inbox hook shows them.
 func wakes(msg Announcement) bool {
-	return msg.ReplyTo != "" || msg.Kind == KindQuestion || msg.From == humanSender
+	return msg.ReplyTo != "" || msg.Kind == KindQuestion
 }
 
 // Targets selects the sessions msg should be pushed to. A reply goes only to the

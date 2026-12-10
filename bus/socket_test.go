@@ -177,11 +177,15 @@ func TestTargetsAllowlistMatchesNameTmuxOrSenderID(t *testing.T) {
 	}
 }
 
-func TestTargetsFromHumanReachEveryRepoAndWakeIdleSessions(t *testing.T) {
+func TestTargetsFromHumanReachEveryRepo(t *testing.T) {
 	d := newDelivery("*")
 	got := names(d.Targets(Announcement{ID: "m", From: "steve", Kind: KindFYI}, fixtureSessions()))
+	if strings.Join(got, ",") != "a-1,a-2,b-1" {
+		t.Fatalf("an FYI from the human must not wake idle sessions: %v", got)
+	}
+	got = names(d.Targets(Announcement{ID: "m", From: "steve", Kind: KindQuestion}, fixtureSessions()))
 	if strings.Join(got, ",") != "a-1,a-2,a-idle,b-1" {
-		t.Fatalf("got %v", got)
+		t.Fatalf("a question from the human wakes idle sessions: %v", got)
 	}
 }
 
