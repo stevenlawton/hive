@@ -14,6 +14,7 @@ func gitInit(t *testing.T, dir string) {
 		{"init", "-q"},
 		{"config", "user.email", "test@example.com"},
 		{"config", "user.name", "Test"},
+		{"config", "commit.gpgsign", "false"},
 		{"commit", "-q", "--allow-empty", "-m", "root"},
 	} {
 		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
