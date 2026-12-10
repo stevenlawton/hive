@@ -688,3 +688,46 @@ func TestSubjectMatchesListsEveryCandidate(t *testing.T) {
 		t.Errorf("subjectMatches(web) = %v; want [0 1]", got)
 	}
 }
+
+func TestSetClaimNeverToggles(t *testing.T) {
+	todos := []Todo{{Subject: "a"}}
+
+	todos, res := setClaim(todos, 0, "wt1", true)
+	if res != claimChanged || todos[0].Claim != "wt1" {
+		t.Fatalf("take of a free task: res=%v %+v", res, todos[0])
+	}
+	todos, res = setClaim(todos, 0, "wt1", true)
+	if res != claimUnchanged || todos[0].Claim != "wt1" {
+		t.Fatalf("second take must keep the claim: res=%v %+v", res, todos[0])
+	}
+	todos, res = setClaim(todos, 0, "wt1", false)
+	if res != claimChanged || todos[0].Claim != "" {
+		t.Fatalf("release of own claim: res=%v %+v", res, todos[0])
+	}
+	todos, res = setClaim(todos, 0, "wt1", false)
+	if res != claimUnchanged || todos[0].Claim != "" {
+		t.Fatalf("second release must stay released: res=%v %+v", res, todos[0])
+	}
+}
+
+func TestSetClaimRespectsOtherWorktreesAndDoneTasks(t *testing.T) {
+	todos := []Todo{{Subject: "held", Claim: "wt2"}, {Subject: "done", Done: true}}
+
+	if _, res := setClaim(todos, 0, "wt1", true); res != claimRefused {
+		t.Errorf("take of another worktree's claim: res=%v", res)
+	}
+	if _, res := setClaim(todos, 0, "wt1", false); res != claimRefused || todos[0].Claim != "wt2" {
+		t.Errorf("release must not drop another worktree's claim: res=%v %+v", res, todos[0])
+	}
+	if _, res := setClaim(todos, 1, "wt1", true); res != claimRefused {
+		t.Errorf("take of a done task: res=%v", res)
+	}
+}
+
+func TestSetClaimTakeUnparksDeferred(t *testing.T) {
+	todos := []Todo{{Subject: "parked", Deferred: true}}
+	todos, res := setClaim(todos, 0, "wt1", true)
+	if res != claimChanged || todos[0].Deferred || todos[0].Claim != "wt1" {
+		t.Fatalf("take should un-park: res=%v %+v", res, todos[0])
+	}
+}

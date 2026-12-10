@@ -487,6 +487,47 @@ func claimTodo(todos []Todo, i int, owner string) ([]Todo, bool) {
 	return todos, true
 }
 
+type claimResult int
+
+const (
+	claimChanged claimResult = iota
+	claimUnchanged
+	claimRefused
+)
+
+// setClaim makes owner's claim on task i true or false without toggling, so a
+// caller that does not know the current state cannot flip it by repeating the
+// call. Taking a free or already-owned task succeeds; releasing a task owner
+// does not hold is a no-op. Another worktree's claim is never touched.
+func setClaim(todos []Todo, i int, owner string, take bool) ([]Todo, claimResult) {
+	if i < 0 || i >= len(todos) || owner == "" {
+		return todos, claimRefused
+	}
+	if !take {
+		switch todos[i].Claim {
+		case owner:
+			todos[i].Claim, todos[i].Since = "", ""
+			return todos, claimChanged
+		case "":
+			return todos, claimUnchanged
+		}
+		return todos, claimRefused
+	}
+	if todos[i].Done {
+		return todos, claimRefused
+	}
+	if todos[i].Claim == owner && !todos[i].Deferred {
+		return todos, claimUnchanged
+	}
+	if todos[i].Claim != "" && todos[i].Claim != owner {
+		return todos, claimRefused
+	}
+	todos[i].Deferred = false
+	todos[i].Claim = owner
+	todos[i].Since = nowFunc().UTC().Format(time.RFC3339)
+	return todos, claimChanged
+}
+
 // deferTodo toggles the parked state on task i. Parking releases any claim and
 // clears done.
 func deferTodo(todos []Todo, i int) []Todo {

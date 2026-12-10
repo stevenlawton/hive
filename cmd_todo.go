@@ -361,11 +361,45 @@ func runTodoCurrent(args []string) int {
 		fmt.Println("released your claims")
 		return 0
 	}
-	ref, ok := todoRef(args)
+	mode := ""
+	var rest []string
+	for _, a := range args {
+		if a == "--take" || a == "--release" {
+			mode = a
+			continue
+		}
+		rest = append(rest, a)
+	}
+	ref, ok := todoRef(rest)
 	if !ok {
 		return 1
 	}
 	var held string
+	if mode != "" {
+		take := mode == "--take"
+		rc := mutateOneVerb(cwd, "claim", ref, func(ts []Todo, i int) ([]Todo, string) {
+			out, res := setClaim(ts, i, owner, take)
+			switch res {
+			case claimRefused:
+				held = ts[i].Claim
+				return ts, ""
+			case claimUnchanged:
+				if take {
+					return out, fmt.Sprintf("already yours %s: %s", out[i].ID, out[i].Subject)
+				}
+				return out, fmt.Sprintf("not held %s: %s", out[i].ID, out[i].Subject)
+			}
+			verb := "released"
+			if take {
+				verb = "claimed"
+			}
+			return out, fmt.Sprintf("%s %s: %s", verb, out[i].ID, out[i].Subject)
+		})
+		if held != "" {
+			fmt.Fprintf(os.Stderr, "error: claimed by %s\n", held)
+		}
+		return rc
+	}
 	rc := mutateOneVerb(cwd, "claim", ref, func(ts []Todo, i int) ([]Todo, string) {
 		out, changed := claimTodo(ts, i, owner)
 		if !changed {
