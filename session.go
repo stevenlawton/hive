@@ -35,6 +35,7 @@ func claudeCommand(args string) string {
 		b.WriteString(" ")
 		b.WriteString(args)
 	}
+	b.WriteString(" --remote-control")
 	return b.String()
 }
 
