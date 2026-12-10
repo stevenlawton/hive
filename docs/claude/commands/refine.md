@@ -1,5 +1,6 @@
 ---
 allowed-tools: Agent, Bash(hive:*), Bash(git:*), Read
+disable-model-invocation: true
 description: Refine unrefined backlog tickets — one planner agent per ticket, in parallel, each leaving a plan for review. Your context stays at one line per ticket.
 ---
 

@@ -1,5 +1,6 @@
 ---
 allowed-tools: Agent, Bash(hive:*), Bash(git:*), Read
+disable-model-invocation: true
 description: Build backlog tickets whose plans you have approved — one builder agent per ticket in its own worktree, capped. Each lands in the triage queue for you to look at.
 ---
 

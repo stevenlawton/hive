@@ -1,5 +1,6 @@
 ---
 allowed-tools: Agent, Bash(hive:*), Bash(git:*), Read
+disable-model-invocation: true
 description: Walk the backlog one pass — refine what is unrefined, build what you have approved, report both queues. Run /clear first.
 ---
 
