@@ -30,6 +30,9 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "serve" {
 		os.Exit(runServeCmd(os.Args[2:]))
 	}
+	if len(os.Args) > 1 && os.Args[1] == "claude" {
+		os.Exit(runClaudeCmd(os.Args[2:]))
+	}
 	if len(os.Args) > 1 && os.Args[1] == "tokens" {
 		os.Exit(runTokensCmd(os.Args[2:]))
 	}
