@@ -35,7 +35,7 @@ func claudeCommand(args string) string {
 		b.WriteString(" ")
 		b.WriteString(args)
 	}
-	b.WriteString(" --remote-control")
+	b.WriteString(" --advisor opus --model sonnet --remote-control")
 	return b.String()
 }
 
