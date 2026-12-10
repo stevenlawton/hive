@@ -6,259 +6,141 @@ description: Run the full production line on a hive ticket — research, plan wi
 
 # /ship
 
-The deep line. `/pickup` looks and stops; `/ship` carries a ticket all the way
-to a commit.
+The deep line. `/pickup` looks and stops; `/ship` carries a ticket all the way to
+a commit. Your context holds the plan, findings and decisions; agents do the
+reading, writing and reviewing.
 
-**Your context is for collaboration, not labour.** You hold the plan, the
-findings, and the decisions. Agents do the reading, writing, and reviewing.
-Do not do an agent's work yourself because it seems quicker — the point is that
-your context stays clean enough to supervise the whole line.
-
-Design: `~/.claude/docs/specs/2026-08-13-ship-production-line-design.md`.
-
-Two gates, both real stops: **§5** (plan green) and **§8** (triage). Between
-them you may run for several minutes with nothing to show. Offer the `notify`
-skill up front so the gates ping.
-
-Any stage can end the run — see **§10 Abort** before you need it, not after.
+Two gates are real stops: **§5** (plan green) and **§8** (triage). Offer the
+`notify` skill up front so they ping. Any stage can end the run — see **§10**.
 
 ## 0. Preflight
 
-Four checks, all before you claim anything.
-
-**You must be in a git worktree.** `git rev-parse --git-dir`. If that fails,
-stop — this command writes code and commits it, and it has nowhere to put
-either.
-
-**The tree must be clean.** `git status --porcelain`. If it is dirty, stop and
-show the human what is there. Do not stash, reset, or check anything out: on
-this machine dirty files in a main worktree are routinely someone's live work,
-and `deploy-watch` is already holding on them. Let the human decide.
-
-**Prefer a dedicated worktree.** If you are on a repo's main checkout, say so
-before starting, because everything you build will sit uncommitted in the
-shared tree and `deploy-watch` will HELD on it until §9 commits. That is
-survivable and often what the human wants — but it should be a choice, not a
-surprise. `superpowers:using-git-worktrees` if they want isolation instead.
-
-**Check for an interrupted run.** Look for `docs/plans/<taskid>.md` on the main
-worktree, plus a ticket state of `·plan-review` or `·ready` in `hive todo list`.
-That pair means the plan already exists — either a previous `/ship` died after
-gate 5 (a session limit, a crash, a reboot), or `/refine` planned this ticket and
-nobody has built it yet. Either way the thinking is done.
-
-Read it, run `hive todo show` to confirm the claim is still yours, tell the human
-where the line stopped, and offer to resume from that stage rather than starting
-over. A ticket at `·ready` has already cleared gate 5 — the human approved that
-plan — so resume at §6 rather than re-running the gate on a plan they have
-already signed off. The contract is the whole point of writing it down; do not
-re-derive a plan that already exists.
+- **Must be in a git worktree** (`git rev-parse --git-dir`), else stop.
+- **Tree must be clean** (`git status --porcelain`). If dirty, show the human
+  what is there and stop. Never stash, reset or check anything out: dirty files in
+  a main worktree are often someone's live work.
+- **On a repo's main checkout, say so before starting.** Everything you build sits
+  uncommitted in the shared tree until §9. That can be what the human wants, but it
+  should be a choice.
+- **Interrupted run?** A `docs/plans/<taskid>.md` on the main worktree plus a
+  ticket state of `·plan-review` or `·ready` means the plan exists. Read it,
+  confirm with `hive todo show` that the claim is still yours, tell the human where
+  the line stopped, and offer to resume. `·ready` has already passed gate 5, so
+  resume at §6. Do not re-derive an existing plan.
 
 ## 1. Claim, and say so
 
-Exactly as `/next` §1–2: don't take a second ticket, take the next unclaimed
-one, or use **$ARGUMENTS** if it names a task id.
-
-Use the ticket's **subject** whenever you name it to a human — bus, commit,
-write-up. The id is for commands.
-
-Then **announce intent on the bus** with `hive_bus_intent`: the subject, the
-repo and worktree, and the files or subsystems you expect to touch if you
-already know them. Several worktrees run in parallel here and they coordinate
-through the bus. A line that runs silently for an hour and announces only when
-it is finished is the worst possible shape for avoiding a collision — by the
-time anyone learns what you were doing, you have already done it.
-
-If a peer replies that they are in the same code, resolve it before §3.
+Take the next unclaimed ticket, or the one in **$ARGUMENTS**, with
+`hive todo claim --take <ref>`. Then `hive_bus_intent` with the subject, repo,
+worktree and the files you expect to touch, so parallel worktrees can see it. If a
+peer says they are in the same code, resolve it before §3.
 
 ## 2. Research — fan out
 
-Pull the concrete anchors out of the ticket: files, symbols, `#NNN`, endpoints,
-error strings.
+Pull the anchors from the ticket (files, symbols, `#NNN`, endpoints, error
+strings) and dispatch two or three `context-loader` agents in one message, one per
+independent cluster.
 
-Dispatch `context-loader` agents **in a single message** so they run
-concurrently — one per independent anchor cluster, typically two or three. Give
-each the ticket subject and its specific anchors. Do not send one agent to "go
-look at everything".
+If the digests show the issue is already fixed or obsolete, stop: report the
+evidence and recommend `hive todo done <ref>`.
 
-Read what comes back. If the digests show the issue is already fixed or
-obsolete, stop the line: report it with the evidence, recommend
-`hive todo done <ref>`, and do not invent work.
-
-**Learn how this repo verifies itself** while you are here, because §6 and §9
-both need it and it differs per repo:
-
-- Is there a `scripts/gate.sh`? **Read its header comment for the subcommands
-  and use those.** They are not standardised — one repo here uses
-  `fast | full | verify | ship`, another `run <suite> | record | verify | show`.
-  Never guess a subcommand, and never invent one.
-- Otherwise find the real test command: `go test ./...`, `php artisan test`,
-  `vendor/bin/pest`, a `Makefile` target, whatever the repo actually uses.
+Learn how this repo verifies itself, because §6 and §9 need it. If there is a
+`scripts/gate.sh`, read its header for the subcommands and use only those (they
+differ per repo). Otherwise use the repo's real test command.
 
 ## 3. Draft the plan
 
-Write the plan yourself, in `/pickup`'s shape — **🐞 the bug**, **📊 current
-status**, **🛠️ plan** (root cause / change / verify / blast radius).
-
-Write it as a contract an agent will execute without being able to ask you
-anything: name the files, name the functions, specify the API surface for new
-code, give runnable verification steps. If you cannot write it that concretely,
-you do not understand the problem yet — go back to §2.
+In `/pickup`'s shape: 🐞 the bug, 📊 current status, 🛠️ plan (root cause, change,
+verify, blast radius). It is a contract an agent executes without being able to
+ask you: name files and functions, give signatures for new code, give runnable
+verification steps.
 
 ## 4. Critique — fan out
 
-Dispatch two `plan-critic` agents in one message. Give them the draft plan and
-the research digests.
-
-They verify the plan against the code, so expect them to find claims that don't
-hold. Fold what they find into the plan before the human sees it. Where a
-critic is wrong, say so and why — don't just absorb it.
+Dispatch two `plan-critic` agents in one message with the draft and the research
+digests. Fold in what holds. Where a critic is wrong, say so and why.
 
 ## 5. 🚦 GATE — iterate to green
 
-Show the human the plan, plus a short note on what the critics changed and any
-**RETHINK** verdict.
+Show the plan, what the critics changed, and any **RETHINK** verdict. Iterate
+until the human calls it green, then write it to
+`<main worktree>/docs/plans/<taskid>.md` (find the main worktree with
+`git worktree list --porcelain | head -1 | cut -d' ' -f2`).
 
-Iterate until they call it green. This is a conversation, not an approval form.
-
-Then write the agreed plan to:
-
-```
-<main worktree>/docs/plans/<taskid>.md
-```
-
-Find the main worktree with `git worktree list --porcelain | head -1 | cut -d' ' -f2`.
-
-That file is the contract everything downstream executes against, and its
-location matters: it is **the same artifact the rest of the pipeline uses**. A
-`planner` agent writes here, a `builder` agent reads here, and the human reviews
-here in the hive drawer. So a ticket refined by `/refine` can be shipped by
-`/ship`, and a ticket you plan here can be built by `/build` — one shape, one
-place, whichever route the ticket takes.
-
-It is committed and shared rather than private to one run, which is the point:
-the plan is the record of why the change looks the way it does, and it should
-outlive the branch that carried it. It still **survives the session**, so a crash
-or a session limit costs you the conversation but not the agreement. Never put
-the contract in a session scratchpad — that is exactly the thing that disappears.
-
-Record the ticket id, the repo, and the stage you are entering at the top of
-the file, so §0 of a later run can pick it up cold.
+That path is shared with `planner` and `builder`, so a ticket planned by `/refine`
+can be shipped here and one planned here can be built by `/build`. Never keep the
+contract in a scratchpad. Record the ticket id, repo and current stage at the top
+so a later run can resume.
 
 ## 6. Build — TDD
 
-Follow `superpowers:test-driven-development`. The Iron Law holds: **no
-production code without a failing test first, and you must watch it fail.**
+No production code without a failing test first, and you watch it fail. A real red
+is an assertion failure whose actual-vs-expected matches the reported bug. A
+compile error, import error or setup panic is not a red, and neither is a test
+that passes by asserting the buggy behaviour.
 
-Branch on ticket type.
+**Bug fix:**
+1. `test-writer` in **reproduce mode**, stated explicitly: the test must end RED.
+   Its default is coverage tests that end green. Pass it the plan file.
+2. Run it yourself and check the failure. Do not delegate this check.
+3. `implementer` fixes it, given the plan and the failing output.
+4. Run the tests: green, and nothing else broke.
 
-### Bug fix — sequential
+**New feature:**
+1. `implementer`: signatures and stubs only, exactly the planned API surface.
+2. `test-writer` (reproduce mode) and `implementer` in one message; their file
+   fences are disjoint.
+3. At the join, run the tests yourself and confirm a genuine failing assertion.
+4. `implementer` fills in the rest until green.
 
-1. `test-writer` **in reproduce mode**: say explicitly that you want a test
-   which reproduces the bug and that it **must end RED** — the agent defaults
-   to writing coverage tests that end green, and will iterate to green unless
-   you tell it not to. Pass it the plan file.
-2. **Run it yourself.** Confirm it fails, and that it fails for the *right
-   reason* — an assertion failure whose actual-vs-expected matches the reported
-   bug. A compile error, missing import, or setup panic is **not** a red: it
-   proves the test doesn't build. Neither is a test that passes because it
-   asserts the buggy behaviour — that hard-codes the bug into the suite
-   forever. This check is yours; do not delegate it.
-3. `implementer`: fix it. Pass the plan file and the failing test's output.
-4. Run the tests. Green, and nothing else broke.
-
-### New feature — stub, then parallel
-
-1. `implementer`: signatures and stubs only, exactly the API surface the plan
-   specifies. No bodies.
-2. Dispatch `test-writer` (reproduce mode again — tests against stubs must
-   fail) and `implementer` **in one message** so they run concurrently. Their
-   file fences are disjoint, so they cannot collide.
-3. At the join, **run the tests yourself** against what exists. You need a
-   genuine failing assertion. A compile error is not a red.
-4. `implementer`: fill in whatever remains until green.
-
-If an agent reports the plan was wrong, stop and go to §8 — do not improvise a
+If an agent reports the plan was wrong, stop and go to §8. Do not improvise a
 different fix.
 
 ## 7. Review — fan out
 
-Work out what the diff *is* before dispatching, and state it explicitly in each
-agent's prompt — reviewers cannot ask you, and on an uncommitted build there is
-no commit for them to find. Give them the output of `git diff` plus
-`git status --porcelain` for anything untracked, or name the files directly.
-Untracked new files are invisible to `git diff` and get silently skipped; that
-is the most common way a review misses the main change.
+State the diff explicitly in each reviewer's prompt: the `git diff` output plus
+`git status --porcelain` for untracked files, which `git diff` misses and which
+are usually where the substance is. In one message dispatch:
 
-Dispatch, in one message:
+- `review-router` on the diff (or the stack's specialist directly in a
+  single-stack repo)
+- `plan-critic` in **conformance mode** on the diff and the contract file
 
-- `review-router` on the diff — it routes to `go-reviewer`, `php-reviewer`, or
-  a repo-local specialist. In a repo you already know is single-stack, call
-  that specialist directly and skip the hop.
-- `plan-critic` **in conformance mode** on the diff plus the contract file:
-  did this build what was agreed?
-
-Keep the reviewers' **Confirmed vs Suspected** split intact. Do not act on
-findings yet.
+Keep the **Confirmed vs Suspected** split. Do not act on findings yet.
 
 ## 8. 🚦 GATE — triage
 
-Present the findings grouped and ranked, and route each one:
-
-- **plan was wrong** → back to §3
-- **plan was right, code isn't** → back to §6
-- **real, but out of scope** → file it with `/todo`
-- **clean** → §9
-
+Present findings grouped and ranked, routing each: **plan was wrong** → §3,
+**code isn't right** → §6, **real but out of scope** → `/todo`, **clean** → §9.
 Say what you'd choose and why, then let the human decide. Do not auto-fix.
 
-## 9. Document, memories, admin
+## 9. Finish
 
 Once the human accepts:
 
-- **Verify** — follow `superpowers:verification-before-completion`. Run the
-  repo's gate or full suite (the one you identified in §2) and read the output
-  before you claim anything passes. Evidence before assertions.
-- **Document** — update the docs the change actually invalidates. Not a
-  changelog entry nobody reads.
-- **Memories** — if the line surfaced something durable (a preference, a
-  landmine, a project constraint), write it per the memory instructions. Only
-  what isn't already recoverable from the code or git history.
-- **Commit** — the ticket subject in the message, never the id. Follow the
-  repo's existing log style.
-- **Close** — `hive todo done <ref>`.
-- **File** — any out-of-scope findings from §8, via `/todo`.
-- **Announce** — `hive_bus_done` with the subject, if the change touches
-  anything shared.
-- **Keep the contract** — do not delete it. It is a committed record now, not
-  scratch: commit `docs/plans/<taskid>.md` along with the change, so the plan and
-  the diff it produced land together. §0 will not mistake it for an interrupted
-  run, because the ticket is closed and no longer sits at `·plan-review` or
-  `·ready`.
+- **Verify.** Run the repo's gate or full suite and read the output before
+  claiming anything passes. Evidence before assertions.
+- **Commit** with the ticket subject in the message, never the id, in the repo's
+  log style. Include `docs/plans/<taskid>.md`; it is a committed record, so do not
+  delete it.
+- **Close** with `hive todo done <ref>`, and file out-of-scope findings with
+  `/todo`.
+- Update docs the change actually invalidates, and record a memory only if the run
+  surfaced something durable that is not in the code or git history.
+- `hive_bus_done` with the subject if the change touches anything shared.
 
 Report what landed, what you filed, and anything you deliberately left.
 
 ## 10. Abort
 
-A line that stops halfway is normal — the build won't go green, review says the
-job is three times bigger than the ticket, the human runs out of time. What is
-not acceptable is leaving the ticket claimed and the tree half-built with no
-record, because a held claim blocks every other worktree from that ticket
-indefinitely and nothing on the list says why.
+Stopping halfway is normal. Leaving the ticket claimed and the tree half-built with
+no record is not, because a held claim blocks every other worktree.
 
-To stop cleanly, in this order:
-
-1. **Say where you stopped** and what you learned — the stage, and the finding
-   that ended it.
-2. **Decide the tree with the human.** Commit work-in-progress to a branch,
-   keep it dirty deliberately, or revert. Never revert or clean without being
-   told to.
-3. **Update the contract file** with the stopping point, or delete it if the
-   plan is dead. A stale contract will be offered as a resume by §0 and mislead
-   whoever picks it up.
-4. **Hand the ticket back** unless the human wants to keep it:
-   `hive todo claim clear` releases this worktree's claims. If what you learned
-   changes the ticket, `hive todo edit` it first so the next reader starts
-   ahead of you rather than repeating the work.
-5. **Announce it** — `hive_bus_done` or `hive_bus_waiting` as fits. Peers need
-   to know the ticket is back on the list and what you found.
+1. Say where you stopped and what ended it.
+2. Decide the tree with the human: commit WIP to a branch, keep it dirty, or
+   revert. Never revert or clean unasked.
+3. Update the contract file with the stopping point, or delete it if the plan is
+   dead, so a later run does not offer it as a resume.
+4. `hive todo claim --release <ref>` unless the human wants to keep it. If what
+   you learned changes the ticket, `hive todo edit` it first.
+5. `hive_bus_done` or `hive_bus_waiting`, as fits.

@@ -24,7 +24,7 @@ Interpret the request and run the matching command(s):
 | reword a task | `hive todo edit <ref> <subject> — <description>` |
 | mark done | `hive todo done <ref>` |
 | reopen | `hive todo reopen <ref>` |
-| claim / release a task | `hive todo claim <ref>` (toggle; `claim clear` drops yours) |
+| claim / release a task | `hive todo claim <ref>` (toggle), `claim --take <ref>` / `claim --release <ref>` (set, never flip), `claim clear` drops yours |
 | defer / un-defer (park) | `hive todo defer <ref>` (toggle) |
 | delete | `hive todo rm <ref>` |
 
