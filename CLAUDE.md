@@ -30,5 +30,5 @@ Config lives at `~/.config/hive/config.yaml` (see `config.example.yaml`). The to
 
 - `bus/` is the cross-session message bus (`hive bus ...`, MCP server `hive bus mcp-serve`).
 - `ui/` holds rendering; `ui/ansistate.go` carries SGR state across captured tmux rows.
-- `cmd_*.go` are CLI verbs (`todo`, `bus`, `session-end`, `serve`, `tokens`).
+- `cmd_*.go` are CLI verbs (`todo`, `bus`, `claude`, `session-end`, `serve`, `tokens`). `hive claude audit` lints every repo's Claude setup and `hive claude init <repo>` drafts a missing CLAUDE.md.
 - `web/` is the static front end served by `cmd_serve.go`.

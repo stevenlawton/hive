@@ -267,12 +267,27 @@ func auditRepos(reposDir string, only string) ([]string, error) {
 }
 
 func runClaudeCmd(args []string) int {
-	if len(args) == 0 || args[0] != "audit" {
-		fmt.Fprintln(os.Stderr, claudeAuditUsage)
-		return 2
+	if len(args) > 0 {
+		switch args[0] {
+		case "audit":
+			return runClaudeAudit(args[1:])
+		case "init":
+			home, _ := os.UserHomeDir()
+			cfg, err := LoadConfig(filepath.Join(home, ".config", "hive", "config.yaml"))
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "error loading config: %v\n", err)
+				return 1
+			}
+			return runClaudeInit(args[1:], home, cfg.ReposDir)
+		}
 	}
+	fmt.Fprintln(os.Stderr, claudeAuditUsage+"\n\n"+claudeInitUsage)
+	return 2
+}
+
+func runClaudeAudit(args []string) int {
 	showAll, asJSON, only := false, false, ""
-	rest := args[1:]
+	rest := args
 	for i := 0; i < len(rest); i++ {
 		switch rest[i] {
 		case "--all":
