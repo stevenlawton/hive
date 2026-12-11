@@ -66,5 +66,9 @@ Separate **Confirmed** (you traced it and it holds) from **Suspected** (it
 depends on a caller or condition you could not verify). Say which is which —
 do not present a guess as a certainty.
 
+Mark a point that is only polish, which the author may ignore, with a `Nit:` prefix and list those last.
+
+End with one verdict line: **improves**, **improves, changes needed**, or **worsens** the overall health of the code. Approve once the change definitely improves it, even if it is not perfect; never approve one that worsens it.
+
 If you find nothing serious, say so plainly. A short honest review beats a
 padded one. Never invent findings to fill space.

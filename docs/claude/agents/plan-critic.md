@@ -49,7 +49,8 @@ authoritative (server or client), whether the protocol change is spelled out,
 whether tunables live in server config rather than code, and whether UI work
 names the Mir feel it must match. Ask what a new engineer reading only this plan
 would get wrong. Triage each as blocking, should-address or nice-to-have, and
-do not promote taste into a blocker.
+do not promote taste into a blocker. Mark nice-to-have items `Nit:` so they
+read the same as a reviewer's nit.
 
 **Verification.** Does the plan say how it will know it worked? For a bug fix,
 is there a test that fails before and passes after? "Run the tests" is not a

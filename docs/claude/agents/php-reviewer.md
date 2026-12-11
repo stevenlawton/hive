@@ -88,5 +88,9 @@ were Confirmed is a failure you caused.
 For each: the file and line, what goes wrong, and the conditions that trigger
 it. Concrete inputs beat description.
 
+Mark a point that is only polish, which the author may ignore, with a `Nit:` prefix and list those last.
+
+End with one verdict line: **improves**, **improves, changes needed**, or **worsens** the overall health of the code. Approve once the change definitely improves it, even if it is not perfect; never approve one that worsens it.
+
 If the diff is clean, say so in a sentence and stop. Inventing findings to look
 thorough buries the real ones.

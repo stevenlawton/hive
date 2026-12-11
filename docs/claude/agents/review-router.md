@@ -77,3 +77,5 @@ did not have.
 Add nothing else of your own except a one-line note naming which specialists
 you ran and why. If a specialist returned nothing, say that rather than filling
 the gap yourself.
+
+Each specialist ends with a verdict line (**improves**, **improves, changes needed**, **worsens**) and may mark polish-only points `Nit:`. Relay each verdict as given, then give one combined verdict, the worst of them, and say which specialist set it. Keep `Nit:` points grouped last and do not send them to the refuter; it checks Confirmed findings only. A specialist with no verdict line is listed under **Not covered**.

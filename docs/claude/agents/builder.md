@@ -108,7 +108,7 @@ id. Commit the plan artifact with the change.
 
 Under `## Review findings` in `docs/plans/<id>.md`, keeping the reviewers'
 **Confirmed** and **Suspected** split exactly. This is the entire content of the
-human's triage step; findings that exist only in your context cannot be triaged.
+human's triage step; findings that exist only in your context cannot be triaged. Keep each reviewer's verdict line, and the combined verdict, and keep `Nit:` points as a separate group at the end. Do not fix nits.
 
 ## 7. Transition and release
 
