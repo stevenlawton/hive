@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -75,5 +76,14 @@ func TestMapTmuxSessionsToItemsPrefersHivePrefix(t *testing.T) {
 	}
 	if items[0].status != statusClaude {
 		t.Errorf("expected statusClaude, got %d", items[0].status)
+	}
+}
+
+func TestClaudeCommandRemoteControlSubcommandGetsNoLaunchFlags(t *testing.T) {
+	if got := claudeCommand("remote-control"); strings.Contains(got, "--advisor") || !strings.HasSuffix(got, " claude remote-control") {
+		t.Fatalf("subcommand launch carries interactive flags: %q", got)
+	}
+	if got := claudeCommand(""); !strings.HasSuffix(got, "claude --advisor opus --model sonnet --remote-control") {
+		t.Fatalf("interactive launch missing flags: %q", got)
 	}
 }
