@@ -35,10 +35,40 @@ func claudeCommand(args string) string {
 		b.WriteString(" ")
 		b.WriteString(args)
 	}
-	if args != "remote-control" {
+	if args == "remote-control" {
+		b.WriteString(" --permission-mode auto")
+		if path := rcSettingsFile(); path != "" {
+			b.WriteString(" --settings ")
+			b.WriteString(shellQuote(path))
+		}
+	} else {
 		b.WriteString(" --advisor opus --model sonnet --remote-control")
 	}
 	return b.String()
+}
+
+const rcSettingsJSON = `{"model":"sonnet","advisorModel":"opus"}` + "\n"
+
+// rcSettingsFile writes the settings that `claude remote-control` hands to the
+// sessions it spawns, since that subcommand takes no --model or --advisor.
+// It returns "" when the file cannot be written.
+func rcSettingsFile() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	dir := home + "/.config/hive"
+	path := dir + "/rc-settings.json"
+	if cur, err := os.ReadFile(path); err == nil && string(cur) == rcSettingsJSON {
+		return path
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return ""
+	}
+	if err := os.WriteFile(path, []byte(rcSettingsJSON), 0o644); err != nil {
+		return ""
+	}
+	return path
 }
 
 // PruneZombieSessions kills tmux sessions whose working directory no

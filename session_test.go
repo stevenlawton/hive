@@ -80,7 +80,7 @@ func TestMapTmuxSessionsToItemsPrefersHivePrefix(t *testing.T) {
 }
 
 func TestClaudeCommandRemoteControlSubcommandGetsNoLaunchFlags(t *testing.T) {
-	if got := claudeCommand("remote-control"); strings.Contains(got, "--advisor") || !strings.HasSuffix(got, " claude remote-control") {
+	if got := claudeCommand("remote-control"); strings.Contains(got, "--advisor") || !strings.Contains(got, " claude remote-control --permission-mode auto") {
 		t.Fatalf("subcommand launch carries interactive flags: %q", got)
 	}
 	if got := claudeCommand(""); !strings.HasSuffix(got, "claude --advisor opus --model sonnet --remote-control") {
