@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -401,5 +402,32 @@ func TestSplitPaneFoldedRowIsNotLitWhenIdle(t *testing.T) {
 	sp.SetDividerAt(0, 0)
 	if strings.Contains(sp.View(), heavyHorizontal) {
 		t.Errorf("nothing hovered:\n%s", ansi.Strip(sp.View()))
+	}
+}
+
+func TestSplitPaneTitlesEveryOpenPane(t *testing.T) {
+	for _, o := range []SplitOrientation{SplitVertical, SplitHorizontal} {
+		sp := foldTestPane(o, 60, 14, 2)
+		plain := sp.View()
+		view := ansi.Strip(plain)
+		t.Log("\n" + view)
+		for _, title := range []string{"─ main ─", "─ wt:auth ─"} {
+			if !strings.Contains(view, title) {
+				t.Errorf("orientation %d: missing title %q", o, title)
+			}
+		}
+		for _, line := range strings.Split(view, "\n") {
+			if got := lipgloss.Width(line); got > 60 {
+				t.Errorf("orientation %d: line is %d wide", o, got)
+			}
+		}
+	}
+}
+
+func TestSplitPaneTitleTruncatesInNarrowPane(t *testing.T) {
+	sp := foldTestPane(SplitVertical, 23, 6, 2)
+	top, _, _ := strings.Cut(ansi.Strip(sp.View()), "\n")
+	if !strings.Contains(top, "wt:a\u2026") || lipgloss.Width(top) != 22 {
+		t.Errorf("top border = %q", top)
 	}
 }

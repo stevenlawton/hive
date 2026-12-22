@@ -479,6 +479,9 @@ func (sp *SplitPane) View() string {
 			Width(split.Terminal.Width).
 			Height(split.Terminal.Height).
 			Render(content)
+		if !split.Folded {
+			rendered = titled(rendered, borderStyle, split.Label, split.Terminal.Width)
+		}
 
 		panes = append(panes, rendered)
 	}
@@ -499,6 +502,21 @@ func (sp *SplitPane) foldedRow(i int) string {
 		line += strings.Repeat(fill, pad)
 	}
 	return lipgloss.NewStyle().Foreground(colour).Render(ansi.Truncate(line, sp.Width, ""))
+}
+
+func titled(box string, style lipgloss.Style, label string, width int) string {
+	room := width - 6
+	_, rest, found := strings.Cut(box, "\n")
+	if !found || room < 1 || label == "" {
+		return box
+	}
+	b := style.GetBorderStyle()
+	head := b.TopLeft + b.Top + " " + ansi.Truncate(label, room, "\u2026") + " "
+	if pad := width - 1 - lipgloss.Width(head); pad > 0 {
+		head += strings.Repeat(b.Top, pad)
+	}
+	top := lipgloss.NewStyle().Foreground(style.GetBorderTopForeground()).Render(head + b.TopRight)
+	return top + "\n" + rest
 }
 
 func verticalLabel(label string, rows int) string {
