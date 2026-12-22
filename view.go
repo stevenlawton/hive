@@ -158,6 +158,11 @@ func (m model) View() tea.View {
 						x += w
 					}
 				}
+				if tab := m.workspace.ActiveTab(); tab != nil {
+					if i, b := tab.SplitPane.ButtonAt(mouse.X, mouse.Y-1); b != ui.NoButton {
+						return func() tea.Msg { return paneButtonMsg{index: i, button: b} }
+					}
+				}
 				// Press on a divider → start dragging it (takes priority over
 				// pane focus so a divider press doesn't also switch focus).
 				if tab := m.workspace.ActiveTab(); tab != nil {
@@ -233,6 +238,9 @@ func (m model) View() tea.View {
 					// Light the divider under the pointer (and unlight it on
 					// the way out) so it reads as draggable before the press.
 					di := m.dividerHitTest(tab, mouse.X, mouse.Y)
+					if _, b := tab.SplitPane.ButtonAt(mouse.X, mouse.Y-1); b != ui.NoButton {
+						di = -1
+					}
 					if di != tab.SplitPane.HoverDivider {
 						d := di
 						return func() tea.Msg { return dividerHoverMsg{index: d} }

@@ -507,6 +507,10 @@ type dividerPressMsg struct {
 }
 type dividerDragMsg struct{ pos int }
 type dividerReleaseMsg struct{}
+type paneButtonMsg struct {
+	index  int
+	button ui.PaneButton
+}
 
 type tickMsg time.Time
 
@@ -675,6 +679,20 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.clickedStrip != nil {
 				tab.SplitPane.SetFocus(*m.clickedStrip)
 				m.clickedStrip = nil
+				m.reloadDrawerForContext()
+			}
+		}
+		return m, nil
+	case paneButtonMsg:
+		if tab := m.workspace.ActiveTab(); tab != nil {
+			focus := tab.SplitPane.FocusIdx
+			switch msg.button {
+			case ui.CollapseButton:
+				tab.SplitPane.Collapse(msg.index)
+			case ui.ExpandButton:
+				tab.SplitPane.Expand(msg.index)
+			}
+			if tab.SplitPane.FocusIdx != focus {
 				m.reloadDrawerForContext()
 			}
 		}

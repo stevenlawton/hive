@@ -85,3 +85,18 @@ func TestClickOnFoldedStripReopensIt(t *testing.T) {
 		t.Errorf("folded %v focus %d, want pane 1 open and focused", sp.Splits[1].Folded, sp.FocusIdx)
 	}
 }
+
+func TestPaneButtonMsgCollapsesAndExpands(t *testing.T) {
+	initial, tab := newHoverTestModel(t)
+	var m tea.Model = *initial
+	sp := tab.SplitPane
+
+	m, _ = m.Update(paneButtonMsg{index: 1, button: ui.CollapseButton})
+	if !sp.Splits[1].Folded {
+		t.Fatal("collapse should fold the pane")
+	}
+	m.Update(paneButtonMsg{index: 1, button: ui.ExpandButton})
+	if sp.Splits[1].Folded || !sp.Splits[0].Folded || sp.FocusIdx != 1 {
+		t.Errorf("expand should give pane 1 the area: %+v focus %d", sp.Splits, sp.FocusIdx)
+	}
+}

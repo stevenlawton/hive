@@ -431,3 +431,60 @@ func TestSplitPaneTitleTruncatesInNarrowPane(t *testing.T) {
 		t.Errorf("top border = %q", top)
 	}
 }
+
+func TestSplitPaneButtonsAreWhereTheyAreDrawn(t *testing.T) {
+	for _, o := range []SplitOrientation{SplitVertical, SplitHorizontal} {
+		sp := foldTestPane(o, 62, 18, 3)
+		if o == SplitHorizontal {
+			sp.Collapse(2)
+		}
+		view := ansi.Strip(sp.View())
+		t.Log("\n" + view)
+		found := 0
+		for y, line := range strings.Split(view, "\n") {
+			x := 0
+			for _, r := range line {
+				want := NoButton
+				switch string(r) {
+				case collapseGlyph:
+					want = CollapseButton
+				case expandGlyph:
+					want = ExpandButton
+				}
+				if want != NoButton {
+					found++
+					if _, got := sp.ButtonAt(x, y); got != want {
+						t.Errorf("orientation %d: %q at %d,%d hit %v", o, r, x, y, got)
+					}
+				}
+				x++
+			}
+		}
+		if wantFound := 6 - int(o); found != wantFound {
+			t.Errorf("orientation %d: drew %d buttons, want %d", o, found, wantFound)
+		}
+	}
+}
+
+func TestSplitPaneCollapseAndExpand(t *testing.T) {
+	sp := foldTestPane(SplitVertical, 92, 24, 3) // 30/30/30
+	sp.Collapse(0)
+	assertSizes(t, sp, 3, 57, 30)
+	if sp.FocusIdx != 1 {
+		t.Errorf("focus should leave the collapsed pane, got %d", sp.FocusIdx)
+	}
+	sp.Expand(2)
+	assertSizes(t, sp, 3, 3, 84)
+	if sp.FocusIdx != 2 {
+		t.Errorf("expanded pane should be focused, got %d", sp.FocusIdx)
+	}
+	sp.Expand(2)
+	assertSizes(t, sp, 30, 30, 30)
+}
+
+func TestSplitPaneLastOpenPaneStaysOpen(t *testing.T) {
+	sp := foldTestPane(SplitVertical, 81, 24, 2)
+	sp.Collapse(1)
+	sp.Collapse(0)
+	assertSizes(t, sp, 77, 3)
+}

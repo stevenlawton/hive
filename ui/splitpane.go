@@ -28,6 +28,20 @@ const (
 	foldRows     = 1
 )
 
+type PaneButton int
+
+const (
+	NoButton PaneButton = iota
+	CollapseButton
+	ExpandButton
+)
+
+const (
+	collapseGlyph    = "\u2212"
+	expandGlyph      = "+"
+	minButtonedWidth = 14
+)
+
 // Glyphs the two borders facing a hovered divider switch to, so the divider
 // reads as a grab handle before the press.
 const (
@@ -67,6 +81,74 @@ func (sp *SplitPane) SetSize(w, h int) {
 	sp.Width = w
 	sp.Height = h
 	sp.recalcWidths()
+}
+
+func (sp *SplitPane) buttoned(width int) bool {
+	return len(sp.Splits) > 1 && width >= minButtonedWidth
+}
+
+// ButtonAt returns the title-line button at (x, y), measured from the top left
+// of the pane area.
+func (sp *SplitPane) ButtonAt(x, y int) (int, PaneButton) {
+	for i, split := range sp.Splits {
+		w, h := split.Terminal.Width, split.Terminal.Height
+		if y >= 0 && y < 1 && x >= 0 && x < w && sp.buttoned(w) {
+			switch fromRight := w - x; {
+			case fromRight >= 2 && fromRight <= 4:
+				return i, ExpandButton
+			case fromRight >= 5 && fromRight <= 7 && !split.Folded:
+				return i, CollapseButton
+			}
+		}
+		if sp.Orientation == SplitHorizontal {
+			y -= h
+		} else {
+			x -= w
+		}
+	}
+	return -1, NoButton
+}
+
+// Collapse folds pane idx into its nearest open neighbour. The last open pane
+// stays open.
+func (sp *SplitPane) Collapse(idx int) {
+	if idx < 0 || idx >= len(sp.Splits) || sp.Splits[idx].Folded {
+		return
+	}
+	sizes := sp.sizes()
+	_, strip := sp.limits()
+	for d := 1; d < len(sp.Splits); d++ {
+		for _, j := range []int{idx + d, idx - d} {
+			if j >= 0 && j < len(sp.Splits) && !sp.Splits[j].Folded {
+				sizes[j] += sizes[idx] - strip
+				sizes[idx] = strip
+				sp.apply(sizes)
+				return
+			}
+		}
+	}
+}
+
+// Expand folds every other pane, or evens them all out if idx already has the
+// whole area.
+func (sp *SplitPane) Expand(idx int) {
+	if idx < 0 || idx >= len(sp.Splits) {
+		return
+	}
+	sizes := sp.sizes()
+	_, strip := sp.limits()
+	rest := strip * (len(sizes) - 1)
+	all := sumCells(sizes) - rest
+	sp.FocusIdx = idx
+	if sizes[idx] == all && !sp.Splits[idx].Folded {
+		sp.Equalize()
+		return
+	}
+	for i := range sizes {
+		sizes[i] = strip
+	}
+	sizes[idx] = all
+	sp.apply(sizes)
 }
 
 // AddSplit adds a new split with a terminal pane.
@@ -480,7 +562,7 @@ func (sp *SplitPane) View() string {
 			Height(split.Terminal.Height).
 			Render(content)
 		if !split.Folded {
-			rendered = titled(rendered, borderStyle, split.Label, split.Terminal.Width)
+			rendered = titled(rendered, borderStyle, split.Label, split.Terminal.Width, sp.buttoned(split.Terminal.Width))
 		}
 
 		panes = append(panes, rendered)
@@ -497,25 +579,35 @@ func (sp *SplitPane) foldedRow(i int) string {
 	if d := sp.HoverDivider; d >= 0 && d < len(sp.Splits)-1 && (i == d || i == d+1) {
 		fill, colour = heavyHorizontal, ColorBlue
 	}
-	line := fill + fill + " " + sp.Splits[i].Label + " "
-	if pad := sp.Width - lipgloss.Width(line); pad > 0 {
+	tail := ""
+	if sp.buttoned(sp.Width) {
+		tail = " " + expandGlyph + " " + fill + fill
+	}
+	room := sp.Width - lipgloss.Width(tail)
+	line := ansi.Truncate(fill+fill+" "+sp.Splits[i].Label+" ", room, "")
+	if pad := room - lipgloss.Width(line); pad > 0 {
 		line += strings.Repeat(fill, pad)
 	}
+	line += tail
 	return lipgloss.NewStyle().Foreground(colour).Render(ansi.Truncate(line, sp.Width, ""))
 }
 
-func titled(box string, style lipgloss.Style, label string, width int) string {
-	room := width - 6
+func titled(box string, style lipgloss.Style, label string, width int, buttons bool) string {
+	b := style.GetBorderStyle()
+	tail := ""
+	if buttons {
+		tail = " " + collapseGlyph + "  " + expandGlyph + " " + b.Top
+	}
+	room := width - 6 - lipgloss.Width(tail)
 	_, rest, found := strings.Cut(box, "\n")
 	if !found || room < 1 || label == "" {
 		return box
 	}
-	b := style.GetBorderStyle()
 	head := b.TopLeft + b.Top + " " + ansi.Truncate(label, room, "\u2026") + " "
-	if pad := width - 1 - lipgloss.Width(head); pad > 0 {
+	if pad := width - 1 - lipgloss.Width(head) - lipgloss.Width(tail); pad > 0 {
 		head += strings.Repeat(b.Top, pad)
 	}
-	top := lipgloss.NewStyle().Foreground(style.GetBorderTopForeground()).Render(head + b.TopRight)
+	top := lipgloss.NewStyle().Foreground(style.GetBorderTopForeground()).Render(head + tail + b.TopRight)
 	return top + "\n" + rest
 }
 
