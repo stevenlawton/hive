@@ -240,7 +240,7 @@ func (m model) View() tea.View {
 					}
 					// Auto-focus split pane on hover
 					idx := m.splitHitTest(tab, mouse.X, mouse.Y)
-					if idx >= 0 && idx != tab.SplitPane.FocusIdx {
+					if idx >= 0 && idx != tab.SplitPane.FocusIdx && !tab.SplitPane.Splits[idx].Folded {
 						i := idx
 						return func() tea.Msg { return splitClickMsg{index: i} }
 					}
@@ -1136,24 +1136,24 @@ func (m model) dividerHitTest(tab *ui.WorkspaceTab, mx, my int) int {
 	if n < 2 {
 		return -1
 	}
+	pos, cum := mx, 0
 	if sp.Orientation == ui.SplitHorizontal {
-		cum := 1 // tab bar row
-		for i := 0; i < n-1; i++ {
-			cum += sp.Splits[i].Terminal.Height
-			if absInt(my-cum) <= 1 {
-				return i
-			}
+		pos, cum = my, 1 // tab bar row
+	}
+	// Nearest wins: folded strips put dividers close enough to overlap.
+	best, bestDist := -1, 2
+	for i := 0; i < n-1; i++ {
+		t := sp.Splits[i].Terminal
+		if sp.Orientation == ui.SplitHorizontal {
+			cum += t.Height
+		} else {
+			cum += t.Width
 		}
-	} else {
-		cum := 0
-		for i := 0; i < n-1; i++ {
-			cum += sp.Splits[i].Terminal.Width
-			if absInt(mx-cum) <= 1 {
-				return i
-			}
+		if d := absInt(pos - cum); d < bestDist {
+			best, bestDist = i, d
 		}
 	}
-	return -1
+	return best
 }
 
 func absInt(n int) int {

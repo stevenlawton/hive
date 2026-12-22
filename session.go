@@ -306,7 +306,7 @@ func (m *model) openAsTab(repo Repo, sessionName string) {
 				tab.SplitPane.AddSplit("wt:"+repo.WorktreeBranch, sessionName)
 				idx = len(tab.SplitPane.Splits) - 1
 			}
-			tab.SplitPane.FocusIdx = idx
+			tab.SplitPane.SetFocus(idx)
 			m.mode = viewWorkspace
 			return
 		}

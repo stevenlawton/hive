@@ -629,7 +629,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.mode == viewWorkspace {
 			if tab := m.workspace.ActiveTab(); tab != nil {
 				if msg.index >= 0 && msg.index < len(tab.SplitPane.Splits) {
-					tab.SplitPane.FocusIdx = msg.index
+					tab.SplitPane.SetFocus(msg.index)
 				}
 			}
 		}
@@ -644,6 +644,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.draggingDivider = msg.index
 		if tab := m.workspace.ActiveTab(); tab != nil {
 			tab.SplitPane.HoverDivider = msg.index
+			tab.SplitPane.BeginDrag()
 		}
 		return m, nil
 	case dividerDragMsg:
@@ -655,6 +656,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case dividerReleaseMsg:
 		m.draggingDivider = -1
+		if tab := m.workspace.ActiveTab(); tab != nil {
+			tab.SplitPane.EndDrag()
+		}
 		return m, nil
 	case paneCopiedMsg:
 		return m, tea.SetClipboard(msg.text)
@@ -1652,7 +1656,8 @@ func (m *model) updateCaptures() {
 			for i := range tab.SplitPane.Splits {
 				s := &tab.SplitPane.Splits[i]
 				// Resize tmux pane to match split dimensions
-				if s.Terminal.NeedsResize() {
+				// A folded strip keeps its tmux size, so the session never reflows
+				if !s.Folded && s.Terminal.NeedsResize() {
 					iw, ih := s.Terminal.InnerWidth(), s.Terminal.InnerHeight()
 					TmuxResizePane(s.SessionName, iw, ih)
 					s.Terminal.MarkResized()
@@ -1782,7 +1787,7 @@ func (m *model) focusRepoFromNotification(repoKey string) {
 		}
 		for j, split := range tab.SplitPane.Splits {
 			if split.SessionName == item.tmuxSes {
-				tab.SplitPane.FocusIdx = j
+				tab.SplitPane.SetFocus(j)
 				break
 			}
 		}

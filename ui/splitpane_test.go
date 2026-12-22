@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -117,8 +118,8 @@ func TestSplitPaneAdjustClamp(t *testing.T) {
 	for i := 0; i < 50; i++ {
 		sp.AdjustRatio(0, 2)
 	}
-	if w := sp.Splits[1].Terminal.Width; w < minSplitCols {
-		t.Errorf("pane b clamped below min: got %d, want >= %d", w, minSplitCols)
+	if w := sp.Splits[1].Terminal.Width; w != foldCols || !sp.Splits[1].Folded {
+		t.Errorf("pane b should have folded: got %d cols", w)
 	}
 	if sp.Splits[0].Terminal.Width+sp.Splits[1].Terminal.Width != 79 {
 		t.Errorf("widths must still sum to 79")
@@ -158,9 +159,9 @@ func TestSplitPaneSetDividerAt(t *testing.T) {
 		t.Errorf("widths must sum to 79")
 	}
 
-	sp.SetDividerAt(0, 2) // below the 10-col minimum → clamped
-	if w := sp.Splits[0].Terminal.Width; w < minSplitCols {
-		t.Errorf("left pane clamped below min: %d", w)
+	sp.SetDividerAt(0, 2)
+	if w := sp.Splits[0].Terminal.Width; w != foldCols {
+		t.Errorf("left pane should fold: %d", w)
 	}
 
 	// A third pane's size is unaffected when dragging the first divider.
@@ -243,5 +244,154 @@ func TestSplitPaneHoverDividerOutOfRangeIsIgnored(t *testing.T) {
 	sp.HoverDivider = 7
 	if strings.Contains(sp.View(), heavyVertical) {
 		t.Error("out-of-range hover index should highlight nothing")
+	}
+}
+
+func foldTestPane(o SplitOrientation, w, h, n int) *SplitPane {
+	sp := NewSplitPane()
+	sp.Orientation = o
+	sp.SetSize(w, h)
+	for _, name := range []string{"main", "wt:auth", "wt:docs"}[:n] {
+		sp.AddSplit(name, "ses-"+name)
+	}
+	return sp
+}
+
+func assertSizes(t *testing.T, sp *SplitPane, want ...int) {
+	t.Helper()
+	if got := sp.sizes(); !slices.Equal(got, want) {
+		t.Errorf("sizes = %v, want %v", got, want)
+	}
+}
+
+func TestSplitPaneDragFoldsOneAfterAnother(t *testing.T) {
+	sp := foldTestPane(SplitVertical, 92, 24, 3) // 30/30/30
+	sp.BeginDrag()
+	sp.SetDividerAt(0, 50)
+	assertSizes(t, sp, 50, 10, 30)
+	sp.SetDividerAt(0, 67)
+	assertSizes(t, sp, 67, 3, 20)
+	sp.SetDividerAt(0, 90)
+	assertSizes(t, sp, 84, 3, 3)
+	sp.SetDividerAt(0, 30)
+	assertSizes(t, sp, 30, 30, 30)
+}
+
+func TestSplitPaneDragFoldsLeftwards(t *testing.T) {
+	sp := foldTestPane(SplitVertical, 92, 24, 3)
+	sp.SetDividerAt(1, 0)
+	assertSizes(t, sp, 3, 3, 84)
+}
+
+func TestSplitPaneDragReopensFoldedPane(t *testing.T) {
+	sp := foldTestPane(SplitVertical, 81, 24, 2)
+	sp.SetDividerAt(0, 80)
+	assertSizes(t, sp, 77, 3)
+
+	sp.SetDividerAt(0, 75) // not far enough to reopen
+	assertSizes(t, sp, 77, 3)
+
+	sp.SetDividerAt(0, 72)
+	assertSizes(t, sp, 70, 10)
+	if sp.Splits[1].Folded {
+		t.Error("pane should be open again")
+	}
+}
+
+func TestSplitPaneKeysFoldAndReopen(t *testing.T) {
+	sp := foldTestPane(SplitVertical, 41, 24, 2) // 20/20
+	for range 5 {
+		sp.AdjustRatio(0, 2)
+	}
+	assertSizes(t, sp, 30, 10)
+	sp.AdjustRatio(0, 2)
+	assertSizes(t, sp, 37, 3)
+	sp.AdjustRatio(0, -2)
+	assertSizes(t, sp, 30, 10)
+}
+
+func TestSplitPaneFocusedPaneNeverFolded(t *testing.T) {
+	sp := foldTestPane(SplitVertical, 81, 24, 2)
+	sp.SetFocus(1)
+	sp.SetDividerAt(0, 80)
+	if sp.FocusIdx != 0 {
+		t.Fatalf("focus should leave the folded pane, got %d", sp.FocusIdx)
+	}
+	sp.FocusRight()
+	if sp.FocusIdx != 1 || sp.Splits[1].Folded {
+		t.Errorf("focusing a folded pane should reopen it: focus %d folded %v", sp.FocusIdx, sp.Splits[1].Folded)
+	}
+	assertSizes(t, sp, 40, 40)
+}
+
+func TestSplitPaneFoldSurvivesWindowResize(t *testing.T) {
+	sp := foldTestPane(SplitVertical, 81, 24, 2)
+	sp.SetDividerAt(0, 80)
+	sp.SetSize(161, 24)
+	assertSizes(t, sp, 157, 3)
+	sp.Equalize()
+	assertSizes(t, sp, 80, 80)
+}
+
+func TestSplitPaneFoldStacked(t *testing.T) {
+	sp := foldTestPane(SplitHorizontal, 40, 30, 3)
+	sp.SetDividerAt(0, 30)
+	assertSizes(t, sp, 28, 1, 1)
+	view := ansi.Strip(sp.View())
+	for _, label := range []string{"wt:auth", "wt:docs"} {
+		if !strings.Contains(view, label) {
+			t.Errorf("folded pane %q should show its label:\n%s", label, view)
+		}
+	}
+	if got := len(strings.Split(view, "\n")); got != 30 {
+		t.Errorf("view is %d rows, want 30", got)
+	}
+}
+
+func TestSplitPaneFoldedStripView(t *testing.T) {
+	sp := foldTestPane(SplitVertical, 50, 12, 3)
+	sp.SetDividerAt(0, 48)
+	view := ansi.Strip(sp.View())
+	t.Log("\n" + view)
+	if got := len(strings.Split(view, "\n")); got != 12 {
+		t.Errorf("view is %d rows, want 12", got)
+	}
+}
+
+func TestSplitPaneFoldTinyWindow(t *testing.T) {
+	sp := foldTestPane(SplitVertical, 14, 4, 3)
+	for _, pos := range []int{0, 14, 5} {
+		sp.SetDividerAt(0, pos)
+		total := 0
+		for _, s := range sp.sizes() {
+			if s < 1 {
+				t.Errorf("pos %d: empty pane in %v", pos, sp.sizes())
+			}
+			total += s
+		}
+		if total != 12 {
+			t.Errorf("pos %d: %v does not sum to 12", pos, sp.sizes())
+		}
+	}
+}
+
+func TestPushDividerKeepsTotalAndDirection(t *testing.T) {
+	const min, strip = 10, 3
+	bases := [][]int{{30, 30, 30}, {84, 3, 3}, {3, 3, 84}, {3, 14, 20}, {10, 10, 10}, {40, 6, 40}, {3, 40}}
+	for _, base := range bases {
+		for idx := 0; idx < len(base)-1; idx++ {
+			for delta := -100; delta <= 100; delta++ {
+				got := pushDivider(base, idx, delta, min, strip)
+				moved := sumCells(got[:idx+1]) - sumCells(base[:idx+1])
+				if sumCells(got) != sumCells(base) || moved*delta < 0 {
+					t.Fatalf("pushDivider(%v, %d, %d) = %v", base, idx, delta, got)
+				}
+				for _, size := range got {
+					if size < strip {
+						t.Fatalf("pushDivider(%v, %d, %d) = %v: below strip", base, idx, delta, got)
+					}
+				}
+			}
+		}
 	}
 }

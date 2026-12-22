@@ -16,6 +16,14 @@ session two thirds of the screen and a helper session one third.
 - Works for both orientations (side-by-side and stacked) and any pane count.
 - Sizes survive terminal window resizes proportionally.
 
+## Folding (added 2026-12-22)
+
+Resizing past a neighbour's minimum folds it into a labelled strip (3 columns,
+or 1 row when stacked), then moves on to the next pane. This replaces the
+clamping and "only the two adjacent panes change" rules below. Drag back or
+press `=` to reopen. A folded pane keeps its tmux size, and focusing it
+reopens it.
+
 ## Non-goals
 
 - Persisting custom sizes across hive restarts (no other layout state persists).
