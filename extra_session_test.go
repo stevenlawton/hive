@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 
@@ -92,14 +93,14 @@ func TestAdoptSessionsBindsOutsideSessionOnly(t *testing.T) {
 	m := extraTestModel()
 	m.items = append(m.items, repoItem{repo: Repo{DirName: "idle", Path: "/r/idle"}})
 
-	got := m.adoptSessions(liveSessionsNamed("hive-app", "hive-other", "hive-idle"))
+	got := m.adoptOutsideSessions(liveSessionsNamed("hive-app", "hive-other", "hive-idle"))
 	if len(got) != 1 || got[0].repo.DirName != "idle" || got[0].tmuxSes != "hive-idle" {
 		t.Fatalf("adopted = %+v", got)
 	}
 }
 
 func TestExtraSessionIsNotCheckpointed(t *testing.T) {
-	m := model{items: []repoItem{{repo: Repo{DirName: "app+2"}, status: statusClaude, tmuxSes: "hive-app+2", isExtra: true}}}
+	m := model{items: []repoItem{{repo: Repo{DirName: "app+2"}, status: statusClaude, tmuxSes: "hive-app+2", isExtraSession: true}}}
 	if st := m.captureState(); len(st.Sessions) != 0 {
 		t.Errorf("captured %v", st.Sessions)
 	}
@@ -179,12 +180,29 @@ func TestAdoptedSessionReplacesTheRemotePane(t *testing.T) {
 	m.items = append(m.items, repoItem{repo: Repo{DirName: "rc", Short: "RC"}, status: statusRemote, tmuxSes: "hive-rc-rc"})
 	m.workspace.OpenTab("rc", "RC", "hive-rc-rc", "main")
 
-	for _, it := range m.adoptSessions(liveSessionsNamed("hive-app", "hive-other", "hive-rc")) {
+	for _, it := range m.adoptOutsideSessions(liveSessionsNamed("hive-app", "hive-other", "hive-rc")) {
 		m.openTabInBackground(it.repo, it.tmuxSes)
 	}
 
 	splits := m.workspace.Tabs["rc"].SplitPane.Splits
 	if len(splits) != 1 || splits[0].SessionName != "hive-rc" {
 		t.Fatalf("splits = %+v", splits)
+	}
+}
+
+func TestRepoForDirFindsTheRepoOfAWorktreeKeptOutsideIt(t *testing.T) {
+	root := t.TempDir()
+	repo, outside := filepath.Join(root, "app"), filepath.Join(root, "elsewhere")
+	for _, args := range [][]string{
+		{"init", "-q", repo},
+		{"-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "init"},
+		{"-C", repo, "worktree", "add", "-q", outside},
+	} {
+		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	if r, ok := repoForDir([]Repo{{DirName: "app", Path: repo}}, outside); !ok || r.DirName != "app" {
+		t.Errorf("repoForDir = %q %v", r.DirName, ok)
 	}
 }

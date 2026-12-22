@@ -53,18 +53,16 @@ func extraItem(base repoItem, n, session string) repoItem {
 	r.Short += extraSessionSep + n
 	r.IsWorktree, r.Parent, r.WorktreeBranch = false, "", ""
 	r.Favourite, r.Remote = false, false
-	return repoItem{repo: r, status: statusClaude, tmuxSes: session, isExtra: true}
+	return repoItem{repo: r, status: statusClaude, tmuxSes: session, isExtraSession: true}
 }
 
-// syncExtraItems gives every live hive-<repo>+N session its own row, drops the
-// rows whose session has gone, and returns the rows it added.
 func (m *model) syncExtraItems(sessions []TmuxSession) []repoItem {
 	live := interactiveSessions(sessions)
 
 	have := make(map[string]bool)
 	kept := make([]repoItem, 0, len(m.items))
 	for _, it := range m.items {
-		if it.isExtra {
+		if it.isExtraSession {
 			key := sanitizeSessionName(it.repo.DirName)
 			if _, ok := live[key]; !ok {
 				m.dropExtraTab(it.repo.DirName)
@@ -83,7 +81,7 @@ func (m *model) syncExtraItems(sessions []TmuxSession) []repoItem {
 		}
 		for _, it := range kept {
 			r := it.repo
-			if it.isExtra || it.isTGSession || r.IsCollection || r.IsConnector || r.IsScratch {
+			if it.isExtraSession || it.isTGSession || r.IsCollection || r.IsConnector || r.IsScratch {
 				continue
 			}
 			if sanitizeSessionName(r.DirName) == base {
@@ -97,7 +95,7 @@ func (m *model) syncExtraItems(sessions []TmuxSession) []repoItem {
 	out := make([]repoItem, 0, len(kept))
 	for _, it := range kept {
 		out = append(out, it)
-		if it.isExtra || it.isTGSession {
+		if it.isExtraSession || it.isTGSession {
 			continue
 		}
 		extras := wanted[it.repo.DirName]
@@ -138,8 +136,6 @@ func (m *model) dropExtraTab(dirName string) {
 	m.workspace.TabBar.SetActiveByID(activeID)
 }
 
-// discoverNewWorktrees adds rows for live sessions on worktrees made since
-// hive last scanned.
 func (m *model) discoverNewWorktrees(sessions []TmuxSession) {
 	have := make(map[string]bool)
 	for _, it := range m.items {
@@ -161,7 +157,7 @@ func (m *model) discoverNewWorktrees(sessions []TmuxSession) {
 
 func (m *model) findWorktree(key string) (int, Repo, bool) {
 	for i, it := range m.items {
-		if it.isExtra || it.isTGSession || it.repo.IsWorktree ||
+		if it.isExtraSession || it.isTGSession || it.repo.IsWorktree ||
 			!strings.HasPrefix(key, sanitizeSessionName(it.repo.DirName)+"-wt-") {
 			continue
 		}
@@ -174,13 +170,12 @@ func (m *model) findWorktree(key string) (int, Repo, bool) {
 	return 0, Repo{}, false
 }
 
-// adoptSessions binds repo sessions that were created outside this process.
-func (m *model) adoptSessions(sessions []TmuxSession) []repoItem {
+func (m *model) adoptOutsideSessions(sessions []TmuxSession) []repoItem {
 	live := interactiveSessions(sessions)
 	var adopted []repoItem
 	for i := range m.items {
 		it := &m.items[i]
-		if it.isExtra || it.isTGSession || it.repo.IsCollection || it.repo.IsConnector || it.repo.IsScratch {
+		if it.isExtraSession || it.isTGSession || it.repo.IsCollection || it.repo.IsConnector || it.repo.IsScratch {
 			continue
 		}
 		if it.tmuxSes != "" && it.status != statusRemote && it.status != statusDead {
@@ -197,7 +192,6 @@ func (m *model) adoptSessions(sessions []TmuxSession) []repoItem {
 	return adopted
 }
 
-// openTabInBackground adds the session's tab without moving the user's focus.
 func (m *model) openTabInBackground(repo Repo, session string) {
 	mode := m.mode
 	activeID := ""
@@ -220,8 +214,6 @@ func (m *model) openTabInBackground(repo Repo, session string) {
 	m.mode = mode
 }
 
-// placeSession puts the session where a restart would: a worktree on its
-// repo's tab, a repo's own session in place of its remote pane.
 func (m *model) placeSession(repo Repo, session string) {
 	if repo.IsWorktree && repo.Parent != "" {
 		if _, ok := m.workspace.Tabs[repo.Parent]; !ok {

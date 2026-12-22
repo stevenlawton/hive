@@ -64,8 +64,6 @@ func newSession(cfg *Config, dir string, out io.Writer) error {
 	return nil
 }
 
-// repoForDir finds the repo containing dir, nearest first. A worktree kept
-// outside the repo falls back to the repo it belongs to.
 func repoForDir(repos []Repo, dir string) (Repo, bool) {
 	byPath := make(map[string]Repo, len(repos))
 	for _, r := range repos {

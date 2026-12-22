@@ -57,7 +57,7 @@ func (m *model) openWorktreePanel() tea.Cmd {
 		m.refuseConnector("split into a worktree")
 		return nil
 	}
-	if item == nil || item.repo.IsScratch || item.repo.IsCollection || item.repo.IsWorktree || item.isTGSession || item.isExtra {
+	if item == nil || item.repo.IsScratch || item.repo.IsCollection || item.repo.IsWorktree || item.isTGSession || item.isExtraSession {
 		return nil
 	}
 
@@ -156,9 +156,9 @@ func (m *model) activeTabRepo() *repoItem {
 			break
 		}
 	}
-	if item != nil && item.isExtra {
+	if item != nil && item.isExtraSession {
 		for i := range m.items {
-			if !m.items[i].isExtra && m.items[i].repo.Path == item.repo.Path {
+			if !m.items[i].isExtraSession && m.items[i].repo.Path == item.repo.Path {
 				item = &m.items[i]
 				break
 			}

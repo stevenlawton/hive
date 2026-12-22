@@ -22,7 +22,7 @@ const (
 
 func (m *model) openEditPanel() tea.Cmd {
 	item := m.selectedItem()
-	if item == nil || item.isTGSession || item.isExtra {
+	if item == nil || item.isTGSession || item.isExtraSession {
 		return nil
 	}
 	if item.repo.IsConnector {

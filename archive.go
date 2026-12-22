@@ -18,7 +18,7 @@ func (m *model) archiveSelected() tea.Cmd {
 		m.refuseConnector("archived")
 		return nil
 	}
-	if item == nil || item.repo.IsScratch || item.repo.IsCollection || item.isTGSession || item.isExtra {
+	if item == nil || item.repo.IsScratch || item.repo.IsCollection || item.isTGSession || item.isExtraSession {
 		return nil
 	}
 

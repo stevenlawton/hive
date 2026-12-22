@@ -77,9 +77,8 @@ type repoItem struct {
 	// differ from repo.DirName when the repo is a collection child (DirName
 	// "manuscripts/manuscript") and the bot wrote a bare key ("manuscript").
 	// The driver flip-back on pickup must use this key, not repo.DirName.
-	bridgeKey string
-	// isExtra marks the row of a hive-<repo>+N session.
-	isExtra bool
+	bridgeKey      string
+	isExtraSession bool
 }
 
 type model struct {
@@ -1188,7 +1187,7 @@ func (m model) handleTick() (tea.Model, tea.Cmd) {
 	}
 
 	m.discoverNewWorktrees(sessions)
-	for _, item := range append(m.adoptSessions(sessions), m.syncExtraItems(sessions)...) {
+	for _, item := range append(m.adoptOutsideSessions(sessions), m.syncExtraItems(sessions)...) {
 		m.openTabInBackground(item.repo, item.tmuxSes)
 	}
 

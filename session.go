@@ -344,7 +344,7 @@ func (m *model) openAsTab(repo Repo, sessionName string) {
 
 func (m *model) toggleRemote() tea.Cmd {
 	item := m.selectedItem()
-	if item == nil || item.isTGSession || item.isExtra {
+	if item == nil || item.isTGSession || item.isExtraSession {
 		return nil
 	}
 	if item.repo.IsConnector {
@@ -394,7 +394,7 @@ func (m *model) startConfiguredRemotes() {
 
 func (m *model) toggleRemoteFlag() {
 	item := m.selectedItem()
-	if item == nil || item.repo.IsScratch || item.repo.IsConnector || item.isTGSession || item.isExtra {
+	if item == nil || item.repo.IsScratch || item.repo.IsConnector || item.isTGSession || item.isExtraSession {
 		return
 	}
 
@@ -425,7 +425,7 @@ func (m *model) toggleRemoteFlag() {
 
 func (m *model) toggleFavouriteFlag() {
 	item := m.selectedItem()
-	if item == nil || item.repo.IsScratch || item.repo.IsConnector || item.isTGSession || item.isExtra {
+	if item == nil || item.repo.IsScratch || item.repo.IsConnector || item.isTGSession || item.isExtraSession {
 		return
 	}
 
@@ -443,7 +443,7 @@ func (m *model) toggleFavouriteFlag() {
 
 func (m *model) toggleYoloFlag() {
 	item := m.selectedItem()
-	if item == nil || item.repo.IsScratch || item.repo.IsConnector || item.isTGSession || item.isExtra {
+	if item == nil || item.repo.IsScratch || item.repo.IsConnector || item.isTGSession || item.isExtraSession {
 		return
 	}
 
