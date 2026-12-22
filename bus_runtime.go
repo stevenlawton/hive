@@ -183,7 +183,7 @@ func (r *busRuntime) runResponder(ctx context.Context, peer bus.Peer, msg bus.An
 // peerFromRepo converts a repoItem into a bus.Peer if it has an active
 // session and a usable path. Returns zero Peer + false if not eligible.
 func peerFromRepo(item repoItem) (bus.Peer, bool) {
-	if item.tmuxSes == "" || item.repo.Path == "" {
+	if item.tmuxSes == "" || item.repo.Path == "" || item.isExtra {
 		return bus.Peer{}, false
 	}
 	// A deleted worktree can linger as an item whose tmux session outlived its

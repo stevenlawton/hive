@@ -119,7 +119,7 @@ func (m *model) captureState() SavedState {
 	st := SavedState{SavedAt: time.Now()}
 	for i := range m.items {
 		item := &m.items[i]
-		if item.tmuxSes == "" || item.isTGSession {
+		if item.tmuxSes == "" || item.isTGSession || item.isExtra {
 			continue
 		}
 		if item.status != statusClaude && item.status != statusShell {

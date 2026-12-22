@@ -518,6 +518,9 @@ func renderTelemetrySuffix(s SessionSnapshot, colour bool) string {
 // A session inside a worktree belongs to that worktree's pane — hive names
 // those after the worktree directory, not the parent repo.
 func payloadTmuxSession(p statuslinePayload) string {
+	if tagged := os.Getenv(sessionEnvVar); tagged != "" {
+		return tagged
+	}
 	dir := p.Workspace.ProjectDir
 	if dir == "" {
 		dir = p.Cwd

@@ -268,6 +268,9 @@ func (w *SessionWatcher) track(m claudeSessionMeta, initial bool) {
 		ses:        TmuxSessionName(repo, false),
 		lastStatus: m.Status,
 	}
+	if tagged := sessionFromEnviron(m.PID); tagged != "" {
+		ws.ses = tagged
+	}
 	w.files[path] = ws
 	w.mu.Unlock()
 

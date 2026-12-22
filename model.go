@@ -78,6 +78,8 @@ type repoItem struct {
 	// "manuscripts/manuscript") and the bot wrote a bare key ("manuscript").
 	// The driver flip-back on pickup must use this key, not repo.DirName.
 	bridgeKey string
+	// isExtra marks the row of a hive-<repo>+N session.
+	isExtra bool
 }
 
 type model struct {
@@ -1183,6 +1185,10 @@ func (m model) handleTick() (tea.Model, tea.Cmd) {
 	liveSessions := make(map[string]bool)
 	for _, s := range sessions {
 		liveSessions[s.Name] = true
+	}
+
+	for _, item := range append(m.adoptSessions(sessions), m.syncExtraItems(sessions)...) {
+		m.openTabInBackground(item.repo, item.tmuxSes)
 	}
 
 	m.applySessionVerdicts(time.Now(), liveSessions)

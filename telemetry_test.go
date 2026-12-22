@@ -433,6 +433,7 @@ func TestRenderTelemetrySuffixStaleSaysSo(t *testing.T) {
 // which is every split. Tabs still matched for main checkouts by coincidence,
 // because both sides derived the same wrong string there.
 func TestPayloadTmuxSessionMatchesRealSessionNames(t *testing.T) {
+	t.Setenv(sessionEnvVar, "")
 	cases := []struct{ projectDir, want string }{
 		{"/home/steve/repos/workspace/.worktrees/split-2", "hive-workspace-wt-split-2"},
 		{"/home/steve/repos/workspace/.worktrees/split-3", "hive-workspace-wt-split-3"},
@@ -453,6 +454,7 @@ func TestPayloadTmuxSessionMatchesRealSessionNames(t *testing.T) {
 }
 
 func TestPayloadTmuxSession(t *testing.T) {
+	t.Setenv(sessionEnvVar, "")
 	var p statuslinePayload
 	p.Workspace.ProjectDir = "/home/steve/repos/workspace"
 	if got := payloadTmuxSession(p); got != "hive-workspace" {

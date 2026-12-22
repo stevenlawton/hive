@@ -1,0 +1,137 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/stevenlawton/hive/ui"
+)
+
+func TestNextSessionNameSkipsTaken(t *testing.T) {
+	taken := map[string]bool{}
+	has := func(n string) bool { return taken[n] }
+	for _, want := range []string{"hive-site_com", "hive-site_com+2", "hive-site_com+3"} {
+		got := nextSessionName("site.com", has)
+		if got != want {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+		taken[got] = true
+	}
+}
+
+func extraTestModel() model {
+	m := model{
+		workspace: ui.NewWorkspaceView(),
+		manager:   ui.NewManagerView(),
+		mode:      viewWorkspace,
+		items: []repoItem{
+			{repo: Repo{DirName: "app", Short: "APP", Path: "/r/app"}, status: statusClaude, tmuxSes: "hive-app"},
+			{repo: Repo{DirName: "other", Short: "OTH", Path: "/r/other"}, status: statusClaude, tmuxSes: "hive-other"},
+		},
+	}
+	m.workspace.OpenTab("app", "APP", "hive-app", "main")
+	m.workspace.OpenTab("other", "OTH", "hive-other", "main")
+	return m
+}
+
+func liveSessionsNamed(names ...string) []TmuxSession {
+	out := ""
+	for _, n := range names {
+		out += n + ": 1 windows\n"
+	}
+	return ParseTmuxSessions(out)
+}
+
+func TestExtraSessionGetsItsOwnRowAndTabWithoutStealingFocus(t *testing.T) {
+	m := extraTestModel()
+	sessions := liveSessionsNamed("hive-app", "hive-app+2", "hive-other", "hive-unknown+2")
+
+	added := m.syncExtraItems(sessions)
+	if len(added) != 1 || added[0].repo.DirName != "app+2" || added[0].tmuxSes != "hive-app+2" {
+		t.Fatalf("added = %+v", added)
+	}
+	if m.items[1].repo.DirName != "app+2" {
+		t.Errorf("extra row should sit after its repo, got %q", m.items[1].repo.DirName)
+	}
+	m.openTabInBackground(added[0].repo, added[0].tmuxSes)
+
+	if got := m.workspace.TabBar.ActiveTab().ID; got != "other" {
+		t.Errorf("focus moved to %q", got)
+	}
+	if m.mode != viewWorkspace {
+		t.Errorf("mode changed to %v", m.mode)
+	}
+	if tab := m.workspace.Tabs["app+2"]; tab == nil || tab.SplitPane.IndexOfSession("hive-app+2") < 0 {
+		t.Fatalf("no tab for the extra session")
+	}
+
+	if again := m.syncExtraItems(sessions); len(again) != 0 || len(m.items) != 3 {
+		t.Errorf("second sync added %d, items %d", len(again), len(m.items))
+	}
+}
+
+func TestEndedExtraSessionLeavesNoRowTabOrAlert(t *testing.T) {
+	m := extraTestModel()
+	for _, it := range m.syncExtraItems(liveSessionsNamed("hive-app", "hive-app+2", "hive-other")) {
+		m.openTabInBackground(it.repo, it.tmuxSes)
+	}
+
+	after := liveSessionsNamed("hive-app", "hive-other")
+	m.syncExtraItems(after)
+
+	if len(m.items) != 2 || m.workspace.Tabs["app+2"] != nil {
+		t.Fatalf("extra row or tab survived: items %d", len(m.items))
+	}
+	if alerts := DetectDeadSessions(m.items, map[string]bool{"hive-app": true, "hive-other": true}); len(alerts) != 0 {
+		t.Errorf("alerts = %v", alerts)
+	}
+}
+
+func TestAdoptSessionsBindsOutsideSessionOnly(t *testing.T) {
+	m := extraTestModel()
+	m.items = append(m.items, repoItem{repo: Repo{DirName: "idle", Path: "/r/idle"}})
+
+	got := m.adoptSessions(liveSessionsNamed("hive-app", "hive-other", "hive-idle"))
+	if len(got) != 1 || got[0].repo.DirName != "idle" || got[0].tmuxSes != "hive-idle" {
+		t.Fatalf("adopted = %+v", got)
+	}
+}
+
+func TestExtraSessionIsNotCheckpointed(t *testing.T) {
+	m := model{items: []repoItem{{repo: Repo{DirName: "app+2"}, status: statusClaude, tmuxSes: "hive-app+2", isExtra: true}}}
+	if st := m.captureState(); len(st.Sessions) != 0 {
+		t.Errorf("captured %v", st.Sessions)
+	}
+}
+
+func TestRepoForDirPicksTheNearestRepo(t *testing.T) {
+	root := t.TempDir()
+	wt := filepath.Join(root, "app", ".worktrees", "split-1")
+	sub := filepath.Join(wt, "ui")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	repos := []Repo{{DirName: "app", Path: filepath.Join(root, "app")}, {DirName: "app-wt-split-1", Path: wt}}
+
+	for dir, want := range map[string]string{sub: "app-wt-split-1", filepath.Join(root, "app"): "app"} {
+		if r, ok := repoForDir(repos, dir); !ok || r.DirName != want {
+			t.Errorf("repoForDir(%s) = %q %v, want %q", dir, r.DirName, ok, want)
+		}
+	}
+	if _, ok := repoForDir(repos, root); ok {
+		t.Error("the repos directory itself is not a repo")
+	}
+}
+
+func TestTaggedSessionWinsOverFolder(t *testing.T) {
+	if got := environValue("A=1\x00HIVE_SESSION=hive-app+2\x00B=2", sessionEnvVar); got != "hive-app+2" {
+		t.Errorf("environValue = %q", got)
+	}
+	t.Setenv(sessionEnvVar, "hive-app+2")
+	var p statuslinePayload
+	p.Workspace.ProjectDir = "/r/app"
+	if got := payloadTmuxSession(p); got != "hive-app+2" {
+		t.Errorf("payloadTmuxSession = %q", got)
+	}
+}
