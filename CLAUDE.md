@@ -7,6 +7,7 @@ Terminal multiplexer TUI that manages Claude Code sessions across repos. Go, Bub
 - Build and run: `./run.sh` (rebuilds `./hive`, then execs it)
 - Test everything: `go test ./...` (about 15s, three packages: root, `bus`, `ui`)
 - Before finishing: `go vet ./... && gofmt -l .` must print nothing
+- `.verify.local.sh` (run by the Stop hook) does build, vet and gofmt. It does not run tests.
 
 Config lives at `~/.config/hive/config.yaml` (see `config.example.yaml`). The todo store is outside the repo, under `~/.local/share/hive/todos/`, and is only written through `hive todo`.
 
