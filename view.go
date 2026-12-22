@@ -162,8 +162,11 @@ func (m model) View() tea.View {
 				// pane focus so a divider press doesn't also switch focus).
 				if tab := m.workspace.ActiveTab(); tab != nil {
 					if di := m.dividerHitTest(tab, mouse.X, mouse.Y); di >= 0 {
-						d := di
-						return func() tea.Msg { return dividerPressMsg{index: d} }
+						press := dividerPressMsg{index: di}
+						if s := m.splitHitTest(tab, mouse.X, mouse.Y); s >= 0 && tab.SplitPane.Splits[s].Folded {
+							press.strip, press.onStrip = s, true
+						}
+						return func() tea.Msg { return press }
 					}
 				}
 				if t, ok := m.paneMouseTarget(mouse.X, mouse.Y); ok {
@@ -1138,9 +1141,8 @@ func (m model) dividerHitTest(tab *ui.WorkspaceTab, mx, my int) int {
 	}
 	pos, cum := mx, 0
 	if sp.Orientation == ui.SplitHorizontal {
-		pos, cum = my, 1 // tab bar row
+		pos, cum = my, 1
 	}
-	// Nearest wins: folded strips put dividers close enough to overlap.
 	best, bestDist := -1, 2
 	for i := 0; i < n-1; i++ {
 		t := sp.Splits[i].Terminal

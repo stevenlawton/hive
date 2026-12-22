@@ -103,6 +103,7 @@ type model struct {
 
 	resizeMode      bool // split-divider resize mode (ctrl+space s), workspace only
 	draggingDivider int  // index of divider being mouse-dragged; -1 when inactive
+	clickedStrip    *int
 	mouseGrab       *paneMouseGrab
 
 	// Todo drawer state (bottom panel over the manager list or the active tab)
@@ -499,9 +500,13 @@ type scrollMsg struct{ dir int }
 type splitClickMsg struct{ index int }
 type tabClickMsg struct{ index int }
 type dividerHoverMsg struct{ index int } // pointer over divider `index`, -1 for none
-type dividerPressMsg struct{ index int } // start dragging divider `index`
-type dividerDragMsg struct{ pos int }    // pointer axis position during a drag
-type dividerReleaseMsg struct{}          // end the drag
+type dividerPressMsg struct {
+	index   int
+	strip   int
+	onStrip bool
+}
+type dividerDragMsg struct{ pos int }
+type dividerReleaseMsg struct{}
 
 type tickMsg time.Time
 
@@ -646,11 +651,20 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			tab.SplitPane.HoverDivider = msg.index
 			tab.SplitPane.BeginDrag()
 		}
+		m.clickedStrip = nil
+		if msg.onStrip {
+			m.clickedStrip = &msg.strip
+		}
 		return m, nil
 	case dividerDragMsg:
 		if m.draggingDivider >= 0 {
 			if tab := m.workspace.ActiveTab(); tab != nil {
+				m.clickedStrip = nil
+				focus := tab.SplitPane.FocusIdx
 				tab.SplitPane.SetDividerAt(m.draggingDivider, msg.pos)
+				if tab.SplitPane.FocusIdx != focus {
+					m.reloadDrawerForContext()
+				}
 			}
 		}
 		return m, nil
@@ -658,6 +672,11 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.draggingDivider = -1
 		if tab := m.workspace.ActiveTab(); tab != nil {
 			tab.SplitPane.EndDrag()
+			if m.clickedStrip != nil {
+				tab.SplitPane.SetFocus(*m.clickedStrip)
+				m.clickedStrip = nil
+				m.reloadDrawerForContext()
+			}
 		}
 		return m, nil
 	case paneCopiedMsg:
@@ -1401,6 +1420,12 @@ func (m *model) handleResizeKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		divider = n - 2
 	}
 	const step = 2
+	focus := sp.FocusIdx
+	defer func() {
+		if sp.FocusIdx != focus {
+			m.reloadDrawerForContext()
+		}
+	}()
 
 	switch msg.String() {
 	case "esc", "escape", "enter":
@@ -1656,7 +1681,6 @@ func (m *model) updateCaptures() {
 			for i := range tab.SplitPane.Splits {
 				s := &tab.SplitPane.Splits[i]
 				// Resize tmux pane to match split dimensions
-				// A folded strip keeps its tmux size, so the session never reflows
 				if !s.Folded && s.Terminal.NeedsResize() {
 					iw, ih := s.Terminal.InnerWidth(), s.Terminal.InnerHeight()
 					TmuxResizePane(s.SessionName, iw, ih)
@@ -1682,7 +1706,7 @@ func (m *model) updateCaptures() {
 					// tab's splits), so use the longer grace period.
 					for j := range m.items {
 						if m.items[j].tmuxSes == s.SessionName {
-							level := CheckAttention(&m.items[j].attention, itemWaiting(&m.items[j]), true)
+							level := CheckAttention(&m.items[j].attention, itemWaiting(&m.items[j]), !s.Folded)
 							m.handleAttention(&m.items[j], level)
 							break
 						}

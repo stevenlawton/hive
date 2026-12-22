@@ -15,8 +15,7 @@ type Split struct {
 	// Ratio is this pane's proportional share of the split axis. Ratios need
 	// not sum to 1 — they are normalized on use. Zero means "uninitialized"
 	// and is treated as equal.
-	Ratio float64
-	// Folded panes show as a labelled strip and take no share of Ratio.
+	Ratio  float64
 	Folded bool
 }
 
@@ -55,9 +54,7 @@ type SplitPane struct {
 	// over, or -1 when it is elsewhere. The two borders facing it are drawn
 	// heavy and lit so it is visible that the divider can be dragged.
 	HoverDivider int
-	// dragBase holds the pane sizes at the start of a divider drag, so that
-	// dragging back restores the panes the drag folded on the way out.
-	dragBase []int
+	dragBase     []int
 }
 
 // NewSplitPane creates an empty split pane layout.
@@ -155,9 +152,6 @@ func (sp *SplitPane) recalcWidths() {
 	}
 	total := sp.ratioSum()
 
-	// Distribute proportionally; the last open pane takes the remainder so
-	// the cells always sum exactly. Truncation (not rounding) reproduces the
-	// original equal-division sizes for equal ratios.
 	used := 0
 	for i := range sp.Splits {
 		size := strip
@@ -194,8 +188,6 @@ func (sp *SplitPane) minCells() int {
 	return minSplitCols
 }
 
-// limits is the smallest open pane size and the folded strip size, both
-// shrunk when the window cannot hold every pane at the usual minimum.
 func (sp *SplitPane) limits() (min, strip int) {
 	min, strip = minSplitCols, foldCols
 	if sp.Orientation == SplitHorizontal {
@@ -253,8 +245,6 @@ func (sp *SplitPane) Equalize() {
 	sp.recalcWidths()
 }
 
-// SetFocus focuses pane idx, reopening it if it is folded so that keys never
-// go to a session that is off screen.
 func (sp *SplitPane) SetFocus(idx int) {
 	if idx < 0 || idx >= len(sp.Splits) {
 		return
@@ -265,7 +255,6 @@ func (sp *SplitPane) SetFocus(idx int) {
 	}
 }
 
-// unfold reopens pane idx with half of the largest pane.
 func (sp *SplitPane) unfold(idx int) {
 	sizes := sp.sizes()
 	big := 0
@@ -280,9 +269,6 @@ func (sp *SplitPane) unfold(idx int) {
 	sp.apply(sizes)
 }
 
-// AdjustRatio moves the divider between pane leftIdx and leftIdx+1 by
-// deltaCells (positive grows the left/top pane). A pane already at minimum
-// size folds on the next step, and a folded pane reopens at minimum size.
 func (sp *SplitPane) AdjustRatio(leftIdx, deltaCells int) {
 	if leftIdx < 0 || leftIdx >= len(sp.Splits)-1 || deltaCells == 0 {
 		return
@@ -309,7 +295,6 @@ func (sp *SplitPane) AdjustRatio(leftIdx, deltaCells int) {
 	sp.apply(pushDivider(base, leftIdx, cells, min, strip))
 }
 
-// sizes is every pane's current size along the split axis.
 func (sp *SplitPane) sizes() []int {
 	sizes := make([]int, len(sp.Splits))
 	for i := range sizes {
@@ -318,7 +303,6 @@ func (sp *SplitPane) sizes() []int {
 	return sizes
 }
 
-// apply makes sizes, which must sum to the current total, the layout.
 func (sp *SplitPane) apply(sizes []int) {
 	_, strip := sp.limits()
 	for i := range sp.Splits {
@@ -342,8 +326,6 @@ func (sp *SplitPane) focusNearestOpen() {
 	}
 }
 
-// dragSides names the pane that grows when divider idx moves, and the panes
-// that give up cells for it, nearest first.
 func dragSides(n, idx int, forward bool) (grow int, order []int) {
 	if forward {
 		for j := idx + 1; j < n; j++ {
@@ -364,9 +346,6 @@ func absCells(n int) int {
 	return n
 }
 
-// pushDivider returns the pane sizes after divider idx moves by delta cells
-// from base. Panes in the way shrink to min and then fold to strip, one after
-// another. A size between strip and min snaps to whichever is nearer.
 func pushDivider(base []int, idx, delta, min, strip int) []int {
 	out := append([]int(nil), base...)
 	if delta == 0 {
@@ -408,7 +387,6 @@ func pushDivider(base []int, idx, delta, min, strip int) []int {
 		break
 	}
 
-	// Snapping can leave a reopening pane short of min.
 	for _, j := range order {
 		if give := min - out[grow]; give > 0 && out[j] > min {
 			if give > out[j]-min {
@@ -438,20 +416,15 @@ func (sp *SplitPane) axisCells(i int) int {
 	return sp.Splits[i].Terminal.Width
 }
 
-// BeginDrag records the layout that later SetDividerAt calls are measured from.
 func (sp *SplitPane) BeginDrag() {
 	sp.ensureRatios()
 	sp.dragBase = sp.sizes()
 }
 
-// EndDrag forgets the layout recorded by BeginDrag.
 func (sp *SplitPane) EndDrag() {
 	sp.dragBase = nil
 }
 
-// SetDividerAt positions divider idx (between pane idx and idx+1) so the
-// panes before it span axisPos cells from the start of the axis. Panes in the
-// way are squeezed and then folded, as in pushDivider.
 func (sp *SplitPane) SetDividerAt(idx, axisPos int) {
 	if idx < 0 || idx >= len(sp.Splits)-1 {
 		return
@@ -516,10 +489,9 @@ func (sp *SplitPane) View() string {
 	return lipgloss.JoinHorizontal(lipgloss.Top, panes...)
 }
 
-// foldedRow is a folded pane in a stacked layout: its label on a single rule.
 func (sp *SplitPane) foldedRow(i int) string {
 	fill, colour := "\u2500", ColorGray
-	if i == sp.HoverDivider || i == sp.HoverDivider+1 {
+	if d := sp.HoverDivider; d >= 0 && d < len(sp.Splits)-1 && (i == d || i == d+1) {
 		fill, colour = heavyHorizontal, ColorBlue
 	}
 	line := fill + fill + " " + sp.Splits[i].Label + " "
@@ -529,7 +501,6 @@ func (sp *SplitPane) foldedRow(i int) string {
 	return lipgloss.NewStyle().Foreground(colour).Render(ansi.Truncate(line, sp.Width, ""))
 }
 
-// verticalLabel writes label downwards, one single-width rune per row.
 func verticalLabel(label string, rows int) string {
 	var lines []string
 	for _, r := range label {

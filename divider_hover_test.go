@@ -3,6 +3,7 @@ package main
 import (
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/stevenlawton/hive/ui"
 )
 
@@ -49,5 +50,38 @@ func TestDividerHoverClearsOnTabSwitch(t *testing.T) {
 
 	if tab.SplitPane.HoverDivider != -1 {
 		t.Errorf("got %d, want -1: hover state should not survive a tab switch", tab.SplitPane.HoverDivider)
+	}
+}
+
+func TestDividerDragFoldsAndDragsBack(t *testing.T) {
+	initial, tab := newHoverTestModel(t)
+	var m tea.Model = *initial
+	sp := tab.SplitPane
+	start := sp.Splits[0].Terminal.Width
+
+	m, _ = m.Update(dividerPressMsg{index: 0})
+	m, _ = m.Update(dividerDragMsg{pos: 79})
+	if !sp.Splits[1].Folded {
+		t.Fatal("dragging to the edge should fold the right pane")
+	}
+	m, _ = m.Update(dividerDragMsg{pos: start})
+	m, _ = m.Update(dividerReleaseMsg{})
+
+	if sp.Splits[1].Folded || sp.Splits[0].Terminal.Width != start {
+		t.Errorf("got left %d folded %v, want %d open", sp.Splits[0].Terminal.Width, sp.Splits[1].Folded, start)
+	}
+}
+
+func TestClickOnFoldedStripReopensIt(t *testing.T) {
+	initial, tab := newHoverTestModel(t)
+	var m tea.Model = *initial
+	sp := tab.SplitPane
+	sp.SetDividerAt(0, 79)
+
+	m, _ = m.Update(dividerPressMsg{index: 0, strip: 1, onStrip: true})
+	m, _ = m.Update(dividerReleaseMsg{})
+
+	if sp.Splits[1].Folded || sp.FocusIdx != 1 {
+		t.Errorf("folded %v focus %d, want pane 1 open and focused", sp.Splits[1].Folded, sp.FocusIdx)
 	}
 }

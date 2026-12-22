@@ -21,7 +21,7 @@ session two thirds of the screen and a helper session one third.
 Resizing past a neighbour's minimum folds it into a labelled strip (3 columns,
 or 1 row when stacked), then moves on to the next pane. This replaces the
 clamping and "only the two adjacent panes change" rules below. Drag back or
-press `=` to reopen. A folded pane keeps its tmux size, and focusing it
+press `=` to reopen, or click the strip. A folded pane keeps its tmux size, and focusing it
 reopens it.
 
 ## Non-goals

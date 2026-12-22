@@ -265,7 +265,7 @@ func assertSizes(t *testing.T, sp *SplitPane, want ...int) {
 }
 
 func TestSplitPaneDragFoldsOneAfterAnother(t *testing.T) {
-	sp := foldTestPane(SplitVertical, 92, 24, 3) // 30/30/30
+	sp := foldTestPane(SplitVertical, 92, 24, 3)
 	sp.BeginDrag()
 	sp.SetDividerAt(0, 50)
 	assertSizes(t, sp, 50, 10, 30)
@@ -288,7 +288,7 @@ func TestSplitPaneDragReopensFoldedPane(t *testing.T) {
 	sp.SetDividerAt(0, 80)
 	assertSizes(t, sp, 77, 3)
 
-	sp.SetDividerAt(0, 75) // not far enough to reopen
+	sp.SetDividerAt(0, 75)
 	assertSizes(t, sp, 77, 3)
 
 	sp.SetDividerAt(0, 72)
@@ -299,7 +299,7 @@ func TestSplitPaneDragReopensFoldedPane(t *testing.T) {
 }
 
 func TestSplitPaneKeysFoldAndReopen(t *testing.T) {
-	sp := foldTestPane(SplitVertical, 41, 24, 2) // 20/20
+	sp := foldTestPane(SplitVertical, 41, 24, 2)
 	for range 5 {
 		sp.AdjustRatio(0, 2)
 	}
@@ -393,5 +393,13 @@ func TestPushDividerKeepsTotalAndDirection(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestSplitPaneFoldedRowIsNotLitWhenIdle(t *testing.T) {
+	sp := foldTestPane(SplitHorizontal, 40, 30, 2)
+	sp.SetDividerAt(0, 0)
+	if strings.Contains(sp.View(), heavyHorizontal) {
+		t.Errorf("nothing hovered:\n%s", ansi.Strip(sp.View()))
 	}
 }
