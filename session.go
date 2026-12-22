@@ -570,7 +570,9 @@ func (m *model) reconnectSessions() {
 		}
 	}
 
+	m.discoverNewWorktrees(sessions)
 	m.syncExtraItems(sessions)
+	m.filtered = m.allIndices()
 	MapSessionsToItems(m.items, sessions)
 	m.rebuildWorkspaceTabs()
 

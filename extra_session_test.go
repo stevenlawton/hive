@@ -135,3 +135,56 @@ func TestTaggedSessionWinsOverFolder(t *testing.T) {
 		t.Errorf("payloadTmuxSession = %q", got)
 	}
 }
+
+func TestReconnectAfterExtraEndsKeepsRowsInStep(t *testing.T) {
+	m := extraTestModel()
+	m.syncExtraItems(liveSessionsNamed("hive-app", "hive-app+2", "hive-other"))
+	m.filtered = m.allIndices()
+	m.rebuildDisplayOrder()
+
+	m.syncExtraItems(liveSessionsNamed("hive-app", "hive-other"))
+	m.filtered = m.allIndices()
+	m.rebuildDisplayOrder()
+
+	if len(m.displayOrder) != 2 {
+		t.Errorf("displayOrder = %v", m.displayOrder)
+	}
+}
+
+func TestWorktreeMadeAfterStartupGetsARow(t *testing.T) {
+	repo := t.TempDir()
+	wt := filepath.Join(repo, ".worktrees", "late")
+	if err := os.MkdirAll(wt, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(wt, ".git"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m := model{workspace: ui.NewWorkspaceView(), items: []repoItem{{repo: Repo{DirName: "app", Short: "APP", Path: repo}}}}
+
+	sessions := liveSessionsNamed("hive-app-wt-late+2")
+	m.discoverNewWorktrees(sessions)
+	m.discoverNewWorktrees(sessions)
+
+	if len(m.items) != 2 || m.items[1].repo.DirName != "app-wt-late" {
+		t.Fatalf("items = %+v", m.items)
+	}
+	if added := m.syncExtraItems(sessions); len(added) != 1 || added[0].repo.IsWorktree {
+		t.Fatalf("added = %+v", added)
+	}
+}
+
+func TestAdoptedSessionReplacesTheRemotePane(t *testing.T) {
+	m := extraTestModel()
+	m.items = append(m.items, repoItem{repo: Repo{DirName: "rc", Short: "RC"}, status: statusRemote, tmuxSes: "hive-rc-rc"})
+	m.workspace.OpenTab("rc", "RC", "hive-rc-rc", "main")
+
+	for _, it := range m.adoptSessions(liveSessionsNamed("hive-app", "hive-other", "hive-rc")) {
+		m.openTabInBackground(it.repo, it.tmuxSes)
+	}
+
+	splits := m.workspace.Tabs["rc"].SplitPane.Splits
+	if len(splits) != 1 || splits[0].SessionName != "hive-rc" {
+		t.Fatalf("splits = %+v", splits)
+	}
+}

@@ -1187,6 +1187,7 @@ func (m model) handleTick() (tea.Model, tea.Cmd) {
 		liveSessions[s.Name] = true
 	}
 
+	m.discoverNewWorktrees(sessions)
 	for _, item := range append(m.adoptSessions(sessions), m.syncExtraItems(sessions)...) {
 		m.openTabInBackground(item.repo, item.tmuxSes)
 	}

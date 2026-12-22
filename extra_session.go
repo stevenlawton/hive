@@ -138,6 +138,42 @@ func (m *model) dropExtraTab(dirName string) {
 	m.workspace.TabBar.SetActiveByID(activeID)
 }
 
+// discoverNewWorktrees adds rows for live sessions on worktrees made since
+// hive last scanned.
+func (m *model) discoverNewWorktrees(sessions []TmuxSession) {
+	have := make(map[string]bool)
+	for _, it := range m.items {
+		have[sanitizeSessionName(it.repo.DirName)] = true
+	}
+	for key := range interactiveSessions(sessions) {
+		if base, _, ok := splitExtraKey(key); ok {
+			key = base
+		}
+		if have[key] || !strings.Contains(key, "-wt-") {
+			continue
+		}
+		if at, wt, ok := m.findWorktree(key); ok {
+			m.items = slices.Insert(m.items, at+1, repoItem{repo: wt})
+			have[key] = true
+		}
+	}
+}
+
+func (m *model) findWorktree(key string) (int, Repo, bool) {
+	for i, it := range m.items {
+		if it.isExtra || it.isTGSession || it.repo.IsWorktree ||
+			!strings.HasPrefix(key, sanitizeSessionName(it.repo.DirName)+"-wt-") {
+			continue
+		}
+		for _, wt := range DiscoverWorktrees(it.repo) {
+			if sanitizeSessionName(wt.DirName) == key {
+				return i, wt, true
+			}
+		}
+	}
+	return 0, Repo{}, false
+}
+
 // adoptSessions binds repo sessions that were created outside this process.
 func (m *model) adoptSessions(sessions []TmuxSession) []repoItem {
 	live := interactiveSessions(sessions)
@@ -173,10 +209,7 @@ func (m *model) openTabInBackground(repo Repo, session string) {
 		focus[id] = tab.SplitPane.FocusIdx
 	}
 
-	m.openAsTab(repo, session)
-	if tab, ok := m.workspace.Tabs[repo.DirName]; ok && !repo.IsWorktree && tab.SplitPane.IndexOfSession(session) < 0 {
-		tab.SplitPane.AddSplit("main", session)
-	}
+	m.placeSession(repo, session)
 
 	for id, idx := range focus {
 		if tab, ok := m.workspace.Tabs[id]; ok {
@@ -185,6 +218,35 @@ func (m *model) openTabInBackground(repo Repo, session string) {
 	}
 	m.workspace.TabBar.SetActiveByID(activeID)
 	m.mode = mode
+}
+
+// placeSession puts the session where a restart would: a worktree on its
+// repo's tab, a repo's own session in place of its remote pane.
+func (m *model) placeSession(repo Repo, session string) {
+	if repo.IsWorktree && repo.Parent != "" {
+		if _, ok := m.workspace.Tabs[repo.Parent]; !ok {
+			for _, p := range m.items {
+				if p.repo.DirName == repo.Parent && p.tmuxSes == "" {
+					m.workspace.OpenTab(repo.Parent, p.repo.Short, session, "wt:"+repo.WorktreeBranch)
+					return
+				}
+			}
+		}
+		m.openAsTab(repo, session)
+		return
+	}
+	tab, ok := m.workspace.Tabs[repo.DirName]
+	if !ok {
+		m.openAsTab(repo, session)
+		return
+	}
+	if tab.SplitPane.IndexOfSession(session) >= 0 {
+		return
+	}
+	if i := tab.SplitPane.IndexOfSession(TmuxSessionName(repo.DirName, true)); i >= 0 {
+		tab.SplitPane.RemoveSplit(tab.SplitPane.Splits[i].Label)
+	}
+	tab.SplitPane.AddSplit("main", session)
 }
 
 func sessionFromEnviron(pid int) string {
