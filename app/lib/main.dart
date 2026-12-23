@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import 'address.dart';
+import 'bee.dart';
 
 const hive = MethodChannel('hive');
 const builtInAddress = String.fromEnvironment('HIVE_ADDRESS');
@@ -17,10 +18,27 @@ class HiveApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    ThemeData theme(Brightness brightness) => ThemeData(
-          colorSchemeSeed: const Color(0xFF9B6A3C),
+    ThemeData theme(Brightness brightness) {
+      final dark = brightness == Brightness.dark;
+      final ground = Color(dark ? 0xFF161006 : 0xFFFCF3D6);
+      final ink = Color(dark ? 0xFFF8ECCE : 0xFF2A1C06);
+      final honey = Color(dark ? 0xFF7A5208 : 0xFFEEAB1C);
+      return ThemeData(
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFFEEAB1C),
           brightness: brightness,
-        );
+          surface: ground,
+          onSurface: ink,
+          primary: Color(dark ? 0xFFF2BD3C : 0xFF7A4D0E),
+        ),
+        appBarTheme: AppBarTheme(
+          backgroundColor: honey,
+          foregroundColor: ink,
+          scrolledUnderElevation: 0,
+        ),
+      );
+    }
+
     return MaterialApp(
       title: 'Hive',
       theme: theme(Brightness.light),
@@ -41,6 +59,7 @@ class _HomeState extends State<Home> {
   String? address;
   bool watch = true;
   bool loaded = false;
+  bool flying = false;
   String? problem;
   late final WebViewController web;
 
@@ -49,15 +68,23 @@ class _HomeState extends State<Home> {
     super.initState();
     web = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setBackgroundColor(Colors.transparent)
       ..setNavigationDelegate(NavigationDelegate(
         onNavigationRequest: (request) =>
             Uri.parse(request.url).host == Uri.parse(address!).host
                 ? NavigationDecision.navigate
                 : NavigationDecision.prevent,
-        onPageStarted: (_) => setState(() => problem = null),
+        onPageStarted: (_) => setState(() {
+          problem = null;
+          flying = true;
+        }),
+        onPageFinished: (_) => setState(() => flying = false),
         onWebResourceError: (error) {
           if (error.isForMainFrame ?? false) {
-            setState(() => problem = error.description);
+            setState(() {
+              problem = error.description;
+              flying = false;
+            });
           }
         },
       ));
@@ -133,11 +160,17 @@ class _HomeState extends State<Home> {
           ],
         ),
         body: problem == null
-            ? WebViewWidget(controller: web)
+            ? Stack(children: [
+                WebViewWidget(controller: web),
+                if (flying)
+                  const IgnorePointer(child: Center(child: Bee(size: 96))),
+              ])
             : Center(
                 child: Padding(
                   padding: const EdgeInsets.all(24),
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    const Bee(size: 120, mood: BeeMood.lost),
+                    const SizedBox(height: 16),
                     Text("Can't reach hive at $address",
                         textAlign: TextAlign.center),
                     const SizedBox(height: 8),
@@ -244,6 +277,8 @@ class _SetupState extends State<Setup> {
           Text(problem!,
               style: TextStyle(color: Theme.of(context).colorScheme.error)),
         const SizedBox(height: 12),
+        if (checking)
+          const Center(child: Bee(size: 72, mood: BeeMood.busy)),
         FilledButton(
             onPressed: checking ? null : connect,
             child: Text(checking ? 'Checking…' : 'Connect')),

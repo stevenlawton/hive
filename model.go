@@ -309,7 +309,6 @@ func newModel(cfg *Config, cfgPath string) model {
 		m.confirmReturn = viewManager
 		m.confirmAction = func() {
 			mp.restoreState(st)
-			mp.state.Clear()
 		}
 		m.mode = viewConfirm
 	}
@@ -1551,12 +1550,17 @@ func (m model) handleChordAction(action ChordAction) (tea.Model, tea.Cmd) {
 		}
 		m.reloadDrawerForContext()
 	case ChordSaveState:
-		st := m.captureState()
+		st, err := collectState(m.state)
+		if err != nil {
+			m.err = fmt.Errorf("save state: %w", err)
+			break
+		}
 		if len(st.Sessions) == 0 {
 			m.err = fmt.Errorf("no sessions to save")
 			break
 		}
-		if err := m.state.Save(st); err != nil {
+		st = withoutSkipped(m.cfg, st)
+		if err := m.state.Record(st); err != nil {
 			m.err = fmt.Errorf("save state: %w", err)
 			break
 		}

@@ -11,6 +11,7 @@ repos_dir: ~/repos              # Directory to scan for repos
 # address works, which means any network this machine joins can reach it too.
 # Do not expose this to the internet.
 web_port: 8787
+# restore_skip: ["syncthing"]           # tmux sessions not recorded or restored after a reboot
 scratch_dir: /tmp/hive-scratch  # Where scratch instances are created
 default_action: claude           # "claude" (start claude on open) or "shell" (just a shell)
 
@@ -53,6 +54,7 @@ workspaces:
     remote: true                 # Auto-start claude remote-control session
     favourite: true              # Pin to favourites section
     # yolo: true                 # Start claude with bypassPermissions
+    # tickets: github            # Office board shows this repo's GitHub issues (default: hive todo)
     # worktree_init: true        # Run this repo's scripts/wt-init.sh in each new
                                  # worktree before claude starts. Off by default:
                                  # it executes a script the repo controls, so it
