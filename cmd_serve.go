@@ -546,8 +546,7 @@ var busAnnounce = func(head, body string) {
 	_ = runBusCmd([]string{"announce", head, "--body", body})
 }
 
-// serveWeb starts the web UI if the port is free.
-func serveWeb(port int) *http.Server {
+func serveWebIfFree(port int) *http.Server {
 	ln, err := net.Listen("tcp", fmt.Sprintf("0.0.0.0:%d", port))
 	if err != nil {
 		return nil

@@ -97,7 +97,7 @@ func watchState(cfg *Config, store *StateStore) {
 		if shuttingDown() {
 			continue
 		}
-		headless.keep(cfg, store)
+		headless.runWhileNoTUI(cfg, store)
 		st, err := collectState(store)
 		if err == nil && !shuttingDown() {
 			err = store.Record(st)
@@ -114,14 +114,12 @@ func tuiRunning() bool {
 	return err == nil && slices.Contains(strings.Split(strings.TrimSpace(out), "\n"), "__hive_control__")
 }
 
-// headlessHive is what a TUI would otherwise be doing: the web UI and the bus.
 type headlessHive struct {
 	bus *busRuntime
 	web *http.Server
 }
 
-// keep runs them only while no TUI is open, so neither is ever run twice.
-func (h *headlessHive) keep(cfg *Config, store *StateStore) {
+func (h *headlessHive) runWhileNoTUI(cfg *Config, store *StateStore) {
 	if tuiRunning() {
 		if h.bus != nil {
 			h.bus.Stop()
@@ -138,7 +136,7 @@ func (h *headlessHive) keep(cfg *Config, store *StateStore) {
 		tabs := savedTabs(st, listedRepos(cfg))
 		publishedTabs.Store(&tabs)
 		if h.web == nil {
-			h.web = serveWeb(cfg.WebPort)
+			h.web = serveWebIfFree(cfg.WebPort)
 		}
 	}
 	if h.bus != nil {
@@ -245,16 +243,14 @@ func stateUnitPath(home string) string {
 	return filepath.Join(home, ".config", "systemd", "user", stateUnit)
 }
 
-// restartStateUnit moves an installed, running service onto the current build.
-func restartStateUnit(home string) {
+func restartRunningStateUnit(home string) {
 	if _, err := os.Stat(stateUnitPath(home)); err != nil {
 		return
 	}
 	_ = exec.Command("systemctl", "--user", "try-restart", stateUnit).Run()
 }
 
-// waitForStateUnit gives an installed service time to release the port.
-func waitForStateUnit(home string, port int) {
+func waitForPortHandover(home string, port int) {
 	if _, err := os.Stat(stateUnitPath(home)); err != nil {
 		return
 	}
