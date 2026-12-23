@@ -364,8 +364,18 @@ func raiseHiveWindow() {
 	}
 }
 
+func tabKey(r Repo) string {
+	if r.ExtraOf != "" {
+		return r.ExtraOf
+	}
+	return r.DirName
+}
+
 // repoGroupKey is the notification slot a repo or worktree belongs to.
 func repoGroupKey(r Repo) string {
+	if r.ExtraOf != "" {
+		return r.ExtraOf
+	}
 	if r.IsWorktree && r.Parent != "" {
 		return r.Parent
 	}

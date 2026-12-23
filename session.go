@@ -297,6 +297,14 @@ func (m *model) openSelected(withClaude bool) tea.Cmd {
 // their own workspace tab alongside any existing interactive tab for the repo —
 // preserves the "no killing sessions, both visible" model.
 func (m *model) openAsTab(repo Repo, sessionName string) {
+	if repo.ExtraOf != "" {
+		m.placeExtra(repo, sessionName)
+		m.workspace.TabBar.FocusByID(repo.ExtraOf)
+		panes := m.workspace.Tabs[repo.ExtraOf].SplitPane
+		panes.SetFocus(panes.IndexOfSession(sessionName))
+		m.mode = viewWorkspace
+		return
+	}
 	if repo.IsWorktree && repo.Parent != "" {
 		// Check if parent tab already exists (e.g. from reconnect)
 		if tab, exists := m.workspace.Tabs[repo.Parent]; exists {
@@ -471,7 +479,7 @@ func itemWaiting(item *repoItem) bool {
 
 // clearFlash clears any flash state for the item.
 func (m *model) clearFlash(item *repoItem) {
-	m.workspace.TabBar.SetFlashing(item.repo.DirName, false)
+	m.workspace.TabBar.SetFlashing(tabKey(item.repo), false)
 }
 
 // resetWaitState clears the flash and the attention-escalation counter.
@@ -479,7 +487,7 @@ func (m *model) clearFlash(item *repoItem) {
 // any prior wait is over and the next "completed" should flash and
 // escalate fresh.
 func (m *model) resetWaitState(item *repoItem) {
-	m.workspace.TabBar.SetFlashing(item.repo.DirName, false)
+	m.workspace.TabBar.SetFlashing(tabKey(item.repo), false)
 	item.attention = AttentionState{}
 }
 
@@ -589,7 +597,7 @@ func (m *model) rebuildWorkspaceTabs() {
 	// Include remote-only sessions (statusRemote) so TGClaudeBridge
 	// "pickup" sessions get tabs and the user can take them over.
 	for _, item := range m.items {
-		if item.tmuxSes == "" || item.repo.IsWorktree {
+		if item.tmuxSes == "" || item.repo.IsWorktree || item.isExtraSession {
 			continue
 		}
 		m.workspace.OpenTab(item.repo.DirName, item.repo.Short, item.tmuxSes, "main")
@@ -640,6 +648,11 @@ func (m *model) rebuildWorkspaceTabs() {
 			if orient, found := m.orientationFor(item.repo.Parent, parentSes); found {
 				tab.SplitPane.Orientation = orient
 			}
+		}
+	}
+	for _, item := range m.items {
+		if item.isExtraSession && item.tmuxSes != "" {
+			m.placeExtra(item.repo, item.tmuxSes)
 		}
 	}
 }

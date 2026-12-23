@@ -48,6 +48,11 @@ func interactiveSessions(sessions []TmuxSession) map[string]string {
 
 func extraItem(base repoItem, n, session string) repoItem {
 	r := base.repo
+	r.ExtraOf = repoGroupKey(base.repo)
+	r.PaneLabel = extraSessionSep + n
+	if r.IsWorktree {
+		r.PaneLabel = "wt:" + r.WorktreeBranch + r.PaneLabel
+	}
 	r.DirName += extraSessionSep + n
 	r.Name += " " + extraSessionSep + n
 	r.Short += extraSessionSep + n
@@ -65,7 +70,7 @@ func (m *model) syncExtraItems(sessions []TmuxSession) []repoItem {
 		if it.isExtraSession {
 			key := sanitizeSessionName(it.repo.DirName)
 			if _, ok := live[key]; !ok {
-				m.dropExtraTab(it.repo.DirName)
+				m.dropExtraPane(it.repo)
 				continue
 			}
 			have[key] = true
@@ -108,24 +113,31 @@ func (m *model) syncExtraItems(sessions []TmuxSession) []repoItem {
 	return added
 }
 
-func (m *model) dropExtraTab(dirName string) {
-	tab, ok := m.workspace.Tabs[dirName]
+func (m *model) dropExtraPane(repo Repo) {
+	tab, ok := m.workspace.Tabs[repo.ExtraOf]
 	if !ok {
 		return
 	}
-	if i := tab.SplitPane.IndexOfSession(TmuxSessionName(dirName, false)); i >= 0 {
-		tab.SplitPane.RemoveSplit(tab.SplitPane.Splits[i].Label)
+	panes := tab.SplitPane
+	if i := panes.IndexOfSession(TmuxSessionName(repo.DirName, false)); i >= 0 {
+		focused := ""
+		if split := panes.FocusedSplit(); split != nil {
+			focused = split.SessionName
+		}
+		panes.RemoveSplit(panes.Splits[i].Label)
+		if at := panes.IndexOfSession(focused); at >= 0 {
+			panes.FocusIdx = at
+		}
 	}
-	if len(tab.SplitPane.Splits) > 0 {
+	if len(panes.Splits) > 0 {
 		return
 	}
-	active := m.workspace.TabBar.ActiveTab()
 	activeID := ""
-	if active != nil {
+	if active := m.workspace.TabBar.ActiveTab(); active != nil {
 		activeID = active.ID
 	}
-	m.workspace.CloseTab(dirName)
-	if activeID == dirName {
+	m.workspace.CloseTab(repo.ExtraOf)
+	if activeID == repo.ExtraOf {
 		m.workspace.TabBar.SetActiveByID(ui.HomeTabID)
 		if m.mode == viewWorkspace {
 			m.mode = viewManager
@@ -134,6 +146,33 @@ func (m *model) dropExtraTab(dirName string) {
 		return
 	}
 	m.workspace.TabBar.SetActiveByID(activeID)
+}
+
+func (m *model) placeExtra(repo Repo, session string) {
+	tab, ok := m.workspace.Tabs[repo.ExtraOf]
+	if !ok {
+		label := repo.Short
+		for _, it := range m.items {
+			if it.repo.DirName == repo.ExtraOf {
+				label = it.repo.Short
+				break
+			}
+		}
+		m.workspace.OpenTab(repo.ExtraOf, label, session, repo.PaneLabel)
+		return
+	}
+	if tab.SplitPane.IndexOfSession(session) < 0 {
+		tab.SplitPane.AddSplit(repo.PaneLabel, session)
+	}
+}
+
+func (m *model) sharesWorktree(item repoItem) bool {
+	for _, other := range m.items {
+		if other.tmuxSes != "" && other.tmuxSes != item.tmuxSes && other.repo.Path == item.repo.Path {
+			return true
+		}
+	}
+	return false
 }
 
 func (m *model) discoverNewWorktrees(sessions []TmuxSession) {
@@ -215,6 +254,10 @@ func (m *model) openTabInBackground(repo Repo, session string) {
 }
 
 func (m *model) placeSession(repo Repo, session string) {
+	if repo.ExtraOf != "" {
+		m.placeExtra(repo, session)
+		return
+	}
 	if repo.IsWorktree && repo.Parent != "" {
 		if _, ok := m.workspace.Tabs[repo.Parent]; !ok {
 			for _, p := range m.items {

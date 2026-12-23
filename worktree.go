@@ -156,14 +156,6 @@ func (m *model) activeTabRepo() *repoItem {
 			break
 		}
 	}
-	if item != nil && item.isExtraSession {
-		for i := range m.items {
-			if !m.items[i].isExtraSession && m.items[i].repo.Path == item.repo.Path {
-				item = &m.items[i]
-				break
-			}
-		}
-	}
 	if item != nil && item.repo.IsWorktree && item.repo.Parent != "" {
 		for i := range m.items {
 			if m.items[i].repo.DirName == item.repo.Parent {

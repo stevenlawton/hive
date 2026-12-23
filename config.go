@@ -399,6 +399,8 @@ type Repo struct {
 	IsWorktree     bool
 	WorktreeBranch string
 	Parent         string // DirName of parent collection or worktree parent, empty if top-level
+	ExtraOf        string `yaml:"-"`
+	PaneLabel      string `yaml:"-"`
 }
 
 func defaultShort(dirName string) string {

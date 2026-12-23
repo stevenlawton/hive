@@ -1142,7 +1142,7 @@ func (m *model) handleSessionEvent(ev SessionEvent) tea.Cmd {
 			rs.Status = "completed"
 			if shouldNotify {
 				m.manager.NotifyLog.Add(item.repo.DirName, "completed", time.Now())
-				m.workspace.TabBar.SetFlashing(item.repo.DirName, true)
+				m.workspace.TabBar.SetFlashing(tabKey(item.repo), true)
 			}
 			if ev.Initial {
 				// Bootstrap/rediscovery — the user already knew this
@@ -1159,7 +1159,7 @@ func (m *model) handleSessionEvent(ev SessionEvent) tea.Cmd {
 			m.manager.NotifyLog.Add(item.repo.DirName, "ended", time.Now())
 			// Claude exited — drop any lingering wait-flash so the tab
 			// doesn't stay red for a session that no longer exists.
-			m.workspace.TabBar.SetFlashing(item.repo.DirName, false)
+			m.workspace.TabBar.SetFlashing(tabKey(item.repo), false)
 		}
 		return nil
 	}
@@ -1885,14 +1885,14 @@ func (m *model) handleAttention(item *repoItem, level int) {
 
 	switch level {
 	case -1: // Was notified, user responded — clear flash
-		m.workspace.TabBar.SetFlashing(item.repo.DirName, false)
+		m.workspace.TabBar.SetFlashing(tabKey(item.repo), false)
 		return
 	case 0:
 		return
 	case 1: // Tab flash — already set by the "completed" session event.
 		// This case fires to gate escalation to levels 2/3 and log the wait;
 		// the flash itself doesn't need refreshing.
-		m.workspace.TabBar.SetFlashing(item.repo.DirName, true)
+		m.workspace.TabBar.SetFlashing(tabKey(item.repo), true)
 		m.manager.NotifyLog.Add(label, "waiting", time.Now())
 	case 2: // Desktop notification
 		if m.cfg.Notifications.Desktop {
@@ -1937,7 +1937,7 @@ func (m model) closeSplit(tab *ui.WorkspaceTab, split *ui.Split) (tea.Model, tea
 	}
 
 	// Non-worktree split: just kill and remove
-	if item == nil || !item.repo.IsWorktree {
+	if item == nil || !item.repo.IsWorktree || m.sharesWorktree(*item) {
 		m.doCloseSplit(tab, split, item, false)
 		return m, nil
 	}

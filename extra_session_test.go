@@ -44,7 +44,7 @@ func liveSessionsNamed(names ...string) []TmuxSession {
 	return ParseTmuxSessions(out)
 }
 
-func TestExtraSessionGetsItsOwnRowAndTabWithoutStealingFocus(t *testing.T) {
+func TestExtraSessionGetsItsOwnRowAndAPaneWithoutStealingFocus(t *testing.T) {
 	m := extraTestModel()
 	sessions := liveSessionsNamed("hive-app", "hive-app+2", "hive-other", "hive-unknown+2")
 
@@ -63,10 +63,13 @@ func TestExtraSessionGetsItsOwnRowAndTabWithoutStealingFocus(t *testing.T) {
 	if m.mode != viewWorkspace {
 		t.Errorf("mode changed to %v", m.mode)
 	}
-	if tab := m.workspace.Tabs["app+2"]; tab == nil || tab.SplitPane.IndexOfSession("hive-app+2") < 0 {
-		t.Fatalf("no tab for the extra session")
+	if _, own := m.workspace.Tabs["app+2"]; own {
+		t.Fatal("the extra session got a tab of its own")
 	}
-
+	panes := m.workspace.Tabs["app"].SplitPane
+	if len(panes.Splits) != 2 || panes.Splits[1].SessionName != "hive-app+2" || panes.Splits[1].Label != "+2" {
+		t.Fatalf("splits = %+v", panes.Splits)
+	}
 	if again := m.syncExtraItems(sessions); len(again) != 0 || len(m.items) != 3 {
 		t.Errorf("second sync added %d, items %d", len(again), len(m.items))
 	}
@@ -81,8 +84,8 @@ func TestEndedExtraSessionLeavesNoRowTabOrAlert(t *testing.T) {
 	after := liveSessionsNamed("hive-app", "hive-other")
 	m.syncExtraItems(after)
 
-	if len(m.items) != 2 || m.workspace.Tabs["app+2"] != nil {
-		t.Fatalf("extra row or tab survived: items %d", len(m.items))
+	if len(m.items) != 2 || len(m.workspace.Tabs["app"].SplitPane.Splits) != 1 {
+		t.Fatalf("extra row or pane survived: items %d", len(m.items))
 	}
 	if alerts := DetectDeadSessions(m.items, map[string]bool{"hive-app": true, "hive-other": true}); len(alerts) != 0 {
 		t.Errorf("alerts = %v", alerts)
@@ -204,5 +207,46 @@ func TestRepoForDirFindsTheRepoOfAWorktreeKeptOutsideIt(t *testing.T) {
 	}
 	if r, ok := repoForDir([]Repo{{DirName: "app", Path: repo}}, outside); !ok || r.DirName != "app" {
 		t.Errorf("repoForDir = %q %v", r.DirName, ok)
+	}
+}
+
+func worktreeWithExtra() model {
+	m := model{
+		workspace: ui.NewWorkspaceView(),
+		manager:   ui.NewManagerView(),
+		items: []repoItem{
+			{repo: Repo{DirName: "app", Short: "APP", Path: "/r/app"}},
+			{repo: Repo{DirName: "app-wt-x", Parent: "app", IsWorktree: true, WorktreeBranch: "x", Path: "/r/app/.worktrees/x"}, status: statusClaude, tmuxSes: "hive-app-wt-x"},
+		},
+	}
+	m.syncExtraItems(liveSessionsNamed("hive-app-wt-x", "hive-app-wt-x+2"))
+	return m
+}
+
+func TestExtraOfAWorktreeIsAPaneOnTheProjectTabAfterRestart(t *testing.T) {
+	m := worktreeWithExtra()
+	m.rebuildWorkspaceTabs()
+
+	if len(m.workspace.Tabs) != 1 {
+		t.Fatalf("tabs = %d", len(m.workspace.Tabs))
+	}
+	splits := m.workspace.Tabs["app"].SplitPane.Splits
+	if len(splits) != 2 || splits[1].Label != "wt:x+2" {
+		t.Fatalf("splits = %+v", splits)
+	}
+	m.openAsTab(m.items[2].repo, "hive-app-wt-x+2")
+	if got := m.workspace.FocusedSessionName(); got != "hive-app-wt-x+2" {
+		t.Errorf("focused %q", got)
+	}
+}
+
+func TestClosingAWorktreePaneSparesAWorktreeStillInUse(t *testing.T) {
+	m := worktreeWithExtra()
+	if !m.sharesWorktree(m.items[1]) {
+		t.Error("the extra session in the same worktree was not seen")
+	}
+	m.items[2].tmuxSes = ""
+	if m.sharesWorktree(m.items[1]) {
+		t.Error("a lone worktree session must still clean up")
 	}
 }
