@@ -14,4 +14,5 @@ A branch is looked up in the repo of the current directory, or of `dir` when giv
 
 - **It resumed:** report the session name and folder it prints.
 - **It listed several:** show the list and ask which one, then run `hive resume <id>`. Do not choose for the user.
-- **It failed:** show the error and stop; do not run `claude --resume` or build the tmux session by hand.
+- **The error says the process is in another pid namespace:** run the same command once more, outside the sandbox.
+- **It failed any other way:** show the error and stop; do not run `claude --resume` or build the tmux session by hand.
