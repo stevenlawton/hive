@@ -1,4 +1,9 @@
-import type { Register, EngineInterface, SessionRateLimit } from 'claude-code'
+import type {
+  Register,
+  EngineInterface,
+  SessionContextUsage,
+  SessionRateLimit,
+} from 'claude-code'
 
 const TICK_MS = 1000
 const BEAT_MS = 5000
@@ -9,6 +14,11 @@ type Link = {
   isBusy: boolean
   blockedUntil?: string
   blockedWindow?: string
+  blockedAt?: number
+  ratesAt?: number
+  measuredAt?: number
+  context?: SessionContextUsage
+  costUsd?: number
   rateLimits: SessionRateLimit[]
   delivered: string
   beatAt: number
@@ -73,6 +83,7 @@ export const register: Register = on => {
       .sort((a, b) => b.percentUsed - a.percentUsed)[0]
     link.blockedUntil = fullest?.resetsAt
     link.blockedWindow = fullest?.kind
+    link.blockedAt = await $.clock.now()
     await publish($, link)
     return out
   })
@@ -80,6 +91,10 @@ export const register: Register = on => {
   on('session.measure', async ($, e, next) => {
     const out = await next(e)
     link.rateLimits = e.rateLimits
+    link.context = e.context
+    link.costUsd = e.cost?.usd
+    link.measuredAt = await $.clock.now()
+    if (e.changed.includes('rateLimits')) link.ratesAt = link.measuredAt
     const window = e.rateLimits.find(l => l.kind === link.blockedWindow)
     if (window && window.percentUsed < 100) link.blockedUntil = link.blockedWindow = undefined
     await publish($, link)
