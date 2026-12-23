@@ -71,8 +71,6 @@ func modResetAt(session string, now time.Time) (int64, bool) {
 	return at.Unix(), true
 }
 
-// An outbox still waiting to be claimed is left alone and reported as not
-// sent, so the caller types the prompt instead of replacing the one queued.
 func modSend(session, text string, now time.Time) bool {
 	state, ok := liveModState(session, now)
 	if !ok {
