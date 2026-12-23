@@ -8,6 +8,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import 'address.dart';
 
 const hive = MethodChannel('hive');
+const builtInAddress = String.fromEnvironment('HIVE_ADDRESS');
 
 void main() => runApp(const HiveApp());
 
@@ -166,7 +167,7 @@ class Setup extends StatefulWidget {
 }
 
 class _SetupState extends State<Setup> {
-  late final field = TextEditingController(text: widget.address);
+  late final field = TextEditingController(text: widget.address ?? builtInAddress);
   late bool watch = widget.watch;
   bool checking = false;
   String? problem;
