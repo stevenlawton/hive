@@ -117,7 +117,7 @@ All keys are forwarded to the focused tmux session except chord sequences:
 | `ctrl+space x` | Kill focused split |
 | `ctrl+space f` | Fullscreen attach |
 | `ctrl+space c` | Canned prompts for the focused session |
-| `ctrl+space u` | Future prompts for the focused session |
+| `ctrl+space u` | Restart Claude in the focused pane on the installed version, resuming its conversation |
 
 Mouse scroll wheel browses tmux scrollback history.
 
@@ -149,8 +149,8 @@ Canned prompts send now; future prompts park for later. When the account's
 five-hour quota is spent every session is stuck until the window rolls over,
 which is exactly when the next thing to say tends to occur to you.
 
-`ctrl+space u` — or `ctrl+u` from the canned popup, which right-click already
-opens — brings up the parked queue for that pane. The note field is a small
+`ctrl+u` from the canned popup, which right-click or `ctrl+space c`
+opens, brings up the parked queue for that pane. The note field is a small
 text area: `Enter` breaks the line, `ctrl+a` parks the note, `ctrl+up`/`ctrl+down`
 move the cursor through the parked list, `ctrl+d` deletes the one under it, and
 `esc` saves and closes. A note written across several lines shows in the list by

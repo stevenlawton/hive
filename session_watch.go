@@ -119,11 +119,6 @@ func isInteractiveClaude(pid int) bool {
 	return strings.TrimSpace(string(data)) == "claude"
 }
 
-// pruneStaleSessionFiles removes ~/.claude/sessions/*.json entries that are
-// older than sessionCleanupAge AND demonstrably dead (no claude process at
-// the PID, or the referenced JSONL doesn't exist). Never deletes young
-// files — a session that started seconds ago may not have written
-// anything else yet.
 func pruneStaleSessionFiles() {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -152,29 +147,10 @@ func pruneStaleSessionFiles() {
 			_ = os.Remove(path)
 			continue
 		}
-		alive := isInteractiveClaude(m.PID)
-		_, jsonlErr := os.Stat(jsonlPathFor(m.CWD, m.SessionID))
-		jsonlExists := jsonlErr == nil
-		if !alive || !jsonlExists {
+		if !isInteractiveClaude(m.PID) {
 			_ = os.Remove(path)
 		}
 	}
-}
-
-// encodeProjectDir maps a cwd to claude code's project-dir naming convention.
-// Both '/' and '.' become '-', e.g. /home/steve/repos/stevenlawton.com →
-// -home-steve-repos-stevenlawton-com, and /home/steve/.claude/worktrees →
-// -home-steve--claude-worktrees (slash+dot collapses to two dashes).
-func encodeProjectDir(cwd string) string {
-	return strings.NewReplacer("/", "-", ".", "-").Replace(cwd)
-}
-
-// jsonlPathFor returns the JSONL path claude code writes for a given cwd +
-// session id. Used by pruneStaleSessionFiles to verify a session file points
-// to a real on-disk conversation.
-func jsonlPathFor(cwd, sessionID string) string {
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".claude", "projects", encodeProjectDir(cwd), sessionID+".jsonl")
 }
 
 // repoFromCWD extracts the repo dir name from a cwd (last path component).

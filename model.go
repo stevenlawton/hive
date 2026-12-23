@@ -1551,11 +1551,8 @@ func (m model) handleChordAction(action ChordAction) (tea.Model, tea.Cmd) {
 		m.confirmReturn = m.mode // cancelling leaves you where you were
 		m.mode = viewConfirm
 		return m, nil
-	case ChordFutureMenu:
-		if sesName := m.workspace.FocusedSessionName(); sesName != "" {
-			m.closeCannedMenu()
-			m.openFuturePopup(sesName, m.width/4, m.height/4)
-		}
+	case ChordRestartClaude:
+		m.restartFocusedClaude()
 		return m, nil
 
 	case ChordCannedMenu:
