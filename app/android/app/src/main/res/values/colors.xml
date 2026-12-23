@@ -1,3 +1,4 @@
 <resources>
-    <color name="ic_launcher_background">#E6DCC8</color>
+    <color name="ic_launcher_background">#EEAB1C</color>
+    <color name="ground">#FCF3D6</color>
 </resources>

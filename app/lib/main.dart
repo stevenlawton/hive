@@ -17,10 +17,27 @@ class HiveApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    ThemeData theme(Brightness brightness) => ThemeData(
-          colorSchemeSeed: const Color(0xFF9B6A3C),
+    ThemeData theme(Brightness brightness) {
+      final dark = brightness == Brightness.dark;
+      final ground = Color(dark ? 0xFF161006 : 0xFFFCF3D6);
+      final ink = Color(dark ? 0xFFF8ECCE : 0xFF2A1C06);
+      final honey = Color(dark ? 0xFF7A5208 : 0xFFEEAB1C);
+      return ThemeData(
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFFEEAB1C),
           brightness: brightness,
-        );
+          surface: ground,
+          onSurface: ink,
+          primary: Color(dark ? 0xFFF2BD3C : 0xFF7A4D0E),
+        ),
+        appBarTheme: AppBarTheme(
+          backgroundColor: honey,
+          foregroundColor: ink,
+          scrolledUnderElevation: 0,
+        ),
+      );
+    }
+
     return MaterialApp(
       title: 'Hive',
       theme: theme(Brightness.light),
@@ -49,6 +66,7 @@ class _HomeState extends State<Home> {
     super.initState();
     web = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setBackgroundColor(Colors.transparent)
       ..setNavigationDelegate(NavigationDelegate(
         onNavigationRequest: (request) =>
             Uri.parse(request.url).host == Uri.parse(address!).host
