@@ -20,6 +20,8 @@ $H wait vfy-beta 20
 
 `start` prints the `export HV=` line and the evidence folder. Run the export it printed; every other command needs it, in every Bash call.
 
+`HV_CONFIG` is appended to the run's `config.yaml`, for example `HV_CONFIG='web_port: 8799' $H start` to serve the web pages. Never use the live hive's port.
+
 It builds hive, seeds two git repos (`vfy-alpha`, `vfy-beta`), and runs hive at 180x45 with its own HOME, XDG dirs, config and tmux server. Ready means the manager list shows both repos.
 
 The first Claude in each repo asks "Trust this folder?" with "No, exit" selected:

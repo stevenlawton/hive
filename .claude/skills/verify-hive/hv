@@ -44,6 +44,7 @@ notifications:
   sound: false
   tab_flash: true
 EOF
+  printf '%s\n' "${HV_CONFIG:-}" >>"$root/home/.config/hive/config.yaml"
 
   echo "$(git -C "$repo" rev-parse --short HEAD)$(git -C "$repo" diff --quiet HEAD -- '*.go' || echo +dirty)" >"$root/revision"
 

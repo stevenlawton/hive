@@ -1167,6 +1167,7 @@ func (m *model) handleSessionEvent(ev SessionEvent) tea.Cmd {
 }
 
 func (m model) handleTick() (tea.Model, tea.Cmd) {
+	m.publishLiveTabs()
 	// The active tab is implicitly acknowledged — clear its flash before
 	// the bell-detection loop runs, otherwise keyboard/chord tab nav would
 	// leave a tab red until the user clicked it.

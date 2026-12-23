@@ -102,6 +102,10 @@ with a warning on stderr.
 | `?` | Help |
 | `q` | Quit |
 
+### Phone view
+
+With `web_port` set, `http://<machine-ip>:<port>/tabs.html` shows each tab, its panes, what each Claude is doing and its subagents. It has no login.
+
 ### Workspace view
 
 All keys are forwarded to the focused tmux session except chord sequences:

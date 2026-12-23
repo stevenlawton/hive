@@ -1,0 +1,278 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"time"
+)
+
+type liveTab struct {
+	ID     string     `json:"id"`
+	Active bool       `json:"active"`
+	Panes  []livePane `json:"panes"`
+}
+
+type livePane struct {
+	Session   string         `json:"session"`
+	Label     string         `json:"label"`
+	Folded    bool           `json:"folded"`
+	Agent     *liveAgent     `json:"agent,omitempty"`
+	Subagents []liveSubagent `json:"subagents,omitempty"`
+}
+
+type liveAgent struct {
+	State      string    `json:"state"`
+	WaitingFor string    `json:"waitingFor,omitempty"`
+	Title      string    `json:"title,omitempty"`
+	Doing      string    `json:"doing,omitempty"`
+	Said       string    `json:"said,omitempty"`
+	Since      time.Time `json:"since"`
+	CtxPct     float64   `json:"ctxPct,omitempty"`
+	CostUSD    float64   `json:"costUSD,omitempty"`
+	Model      string    `json:"model,omitempty"`
+	Verdict    string    `json:"verdict,omitempty"`
+}
+
+type liveSubagent struct {
+	Type        string    `json:"type"`
+	Description string    `json:"description"`
+	Model       string    `json:"model,omitempty"`
+	Running     bool      `json:"running"`
+	Doing       string    `json:"doing,omitempty"`
+	LastActive  time.Time `json:"lastActive"`
+}
+
+const (
+	liveTailBytes        = 512 << 10
+	liveFinishedKeptFor  = 30 * time.Minute
+	liveSaidRunes        = 240
+	liveDescriptionRunes = 90
+)
+
+var publishedTabs atomic.Pointer[[]liveTab]
+
+func (m model) publishLiveTabs() {
+	if m.workspace == nil || m.workspace.TabBar == nil {
+		return
+	}
+	tabs := []liveTab{}
+	for i, bar := range m.workspace.TabBar.Tabs {
+		wt := m.workspace.Tabs[bar.ID]
+		if wt == nil || wt.SplitPane == nil {
+			continue
+		}
+		tab := liveTab{ID: bar.ID, Active: i == m.workspace.TabBar.ActiveIdx}
+		for _, split := range wt.SplitPane.Splits {
+			tab.Panes = append(tab.Panes, livePane{Session: split.SessionName, Label: split.Label, Folded: split.Folded})
+		}
+		tabs = append(tabs, tab)
+	}
+	publishedTabs.Store(&tabs)
+}
+
+func apiLive(w http.ResponseWriter, r *http.Request) {
+	published := publishedTabs.Load()
+	if published == nil {
+		writeJSON(w, 503, map[string]string{"error": "no hive is publishing tabs here; open this page from the running hive"})
+		return
+	}
+	home, _ := os.UserHomeDir()
+	cfg, err := LoadConfig(filepath.Join(home, ".config", "hive", "config.yaml"))
+	if err != nil {
+		writeJSON(w, 500, map[string]string{"error": err.Error()})
+		return
+	}
+	now := time.Now()
+	snapshots := readSessionSnapshots(cfg.Telemetry, now)
+	pids := panePIDs()
+	tabs := make([]liveTab, len(*published))
+	for i, tab := range *published {
+		tab.Panes = append([]livePane(nil), tab.Panes...)
+		for j := range tab.Panes {
+			pane := &tab.Panes[j]
+			meta, ok := findClaudeUnder(pids[pane.Session], sessionsDir())
+			if !ok {
+				continue
+			}
+			pane.Agent, pane.Subagents = describeClaude(meta, claudeProjectsDir(), now)
+			if s, ok := snapshots[pane.Session]; ok && s.SessionID == meta.SessionID {
+				pane.Agent.CtxPct, pane.Agent.CostUSD = s.CtxPct, s.CostUSD
+				pane.Agent.Model, pane.Agent.Verdict = s.Model, s.Verdict
+			}
+		}
+		tabs[i] = tab
+	}
+	writeJSON(w, 200, map[string]any{"at": now, "tabs": tabs})
+}
+
+func panePIDs() map[string]int {
+	pids := map[string]int{}
+	out, err := tmuxOutput("list-panes", "-a", "-F", "#{session_name}\t#{pane_pid}")
+	if err != nil {
+		return pids
+	}
+	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+		name, pid, _ := strings.Cut(line, "\t")
+		if _, seen := pids[name]; !seen {
+			pids[name], _ = strconv.Atoi(pid)
+		}
+	}
+	return pids
+}
+
+func describeClaude(meta claudeSessionMeta, projectDir string, now time.Time) (*liveAgent, []liveSubagent) {
+	agent := &liveAgent{
+		State:      meta.Status,
+		WaitingFor: meta.WaitingFor,
+		Title:      meta.Name,
+		Since:      time.UnixMilli(meta.StatusUpdatedAt),
+	}
+	transcripts, _ := filepath.Glob(filepath.Join(projectDir, "*", meta.SessionID+".jsonl"))
+	if len(transcripts) == 0 {
+		return agent, nil
+	}
+	agent.Doing, agent.Said, _ = lastActivity(transcripts[0])
+
+	dir := filepath.Join(strings.TrimSuffix(transcripts[0], ".jsonl"), "subagents")
+	return agent, listSubagents(dir, time.UnixMilli(meta.StartedAt), now)
+}
+
+// listSubagents reports the unfinished subagents of the claude that started at
+// since, and those that finished recently.
+func listSubagents(dir string, since, now time.Time) []liveSubagent {
+	metas, _ := filepath.Glob(filepath.Join(dir, "agent-*.meta.json"))
+	nested, _ := filepath.Glob(filepath.Join(dir, "workflows", "*", "agent-*.meta.json"))
+	var out []liveSubagent
+	for _, path := range append(metas, nested...) {
+		var meta struct {
+			AgentType   string `json:"agentType"`
+			Description string `json:"description"`
+			Model       string `json:"model"`
+			Finished    bool   `json:"finished"`
+		}
+		data, err := os.ReadFile(path)
+		if err != nil || json.Unmarshal(data, &meta) != nil {
+			continue
+		}
+		transcript := strings.TrimSuffix(path, ".meta.json") + ".jsonl"
+		info, err := os.Stat(transcript)
+		if err != nil {
+			continue
+		}
+		active := info.ModTime()
+		running := !meta.Finished && !active.Before(since)
+		var doing string
+		if running {
+			var interrupted bool
+			doing, _, interrupted = lastActivity(transcript)
+			if interrupted {
+				continue
+			}
+		}
+		if !running && (!meta.Finished || now.Sub(active) > liveFinishedKeptFor) {
+			continue
+		}
+		sub := liveSubagent{
+			Type:        meta.AgentType,
+			Description: clip(meta.Description, liveDescriptionRunes),
+			Model:       meta.Model,
+			Running:     running,
+			Doing:       doing,
+			LastActive:  active,
+		}
+		out = append(out, sub)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Running != out[j].Running {
+			return out[i].Running
+		}
+		return out[i].LastActive.After(out[j].LastActive)
+	})
+	return out
+}
+
+// lastActivity reads the end of a transcript for the latest tool call and the
+// latest thing said. Commands and tool output are left out: they can hold
+// secrets, and this is served without a login.
+func lastActivity(path string) (doing, said string, interrupted bool) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", "", false
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return "", "", false
+	}
+	if info.Size() > liveTailBytes {
+		if _, err := f.Seek(-liveTailBytes, io.SeekEnd); err != nil {
+			return "", "", false
+		}
+	}
+	data, err := io.ReadAll(f)
+	if err != nil {
+		return "", "", false
+	}
+	lines := bytes.Split(data, []byte("\n"))
+	newest := true
+	for i := len(lines) - 1; i >= 0 && (doing == "" || said == ""); i-- {
+		var entry struct {
+			Type    string `json:"type"`
+			Message struct {
+				Content []struct {
+					Type  string `json:"type"`
+					Text  string `json:"text"`
+					Name  string `json:"name"`
+					Input struct {
+						Description string `json:"description"`
+						FilePath    string `json:"file_path"`
+					} `json:"input"`
+				} `json:"content"`
+			} `json:"message"`
+		}
+		if json.Unmarshal(lines[i], &entry) != nil || (entry.Type != "assistant" && entry.Type != "user") {
+			continue
+		}
+		if newest {
+			newest = false
+			content := entry.Message.Content
+			interrupted = entry.Type == "user" && len(content) > 0 && strings.HasPrefix(content[0].Text, "[Request interrupted")
+		}
+		if entry.Type != "assistant" {
+			continue
+		}
+		for j := len(entry.Message.Content) - 1; j >= 0; j-- {
+			block := entry.Message.Content[j]
+			switch {
+			case block.Type == "tool_use" && doing == "":
+				doing = block.Name
+				detail := block.Input.Description
+				if detail == "" && block.Input.FilePath != "" {
+					detail = filepath.Base(block.Input.FilePath)
+				}
+				if detail != "" {
+					doing += ": " + clip(detail, liveDescriptionRunes)
+				}
+			case block.Type == "text" && said == "":
+				said = clip(block.Text, liveSaidRunes)
+			}
+		}
+	}
+	return doing, said, interrupted
+}
+
+func clip(s string, limit int) string {
+	runes := []rune(strings.Join(strings.Fields(s), " "))
+	if len(runes) <= limit {
+		return string(runes)
+	}
+	return string(runes[:limit]) + "…"
+}
