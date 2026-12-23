@@ -176,7 +176,7 @@ function updateBay(n,p,animate){
   const running=all.filter(s=>s.running).length;
   n.style.flexGrow=1+running;
   n.classList.toggle("crowded",running>1);
-  sync(subs,all.filter(s=>s.running),s=>s.id,
+  sync(subs,all.filter(s=>s.running).sort((x,y)=>x.id.localeCompare(y.id)),s=>s.id,
     s=>desk("sub",()=>show({session:p.session,sub:s.id})),updateSub,animate);
   const finished=all.filter(s=>!s.running).length;
   done.hidden=!finished;
