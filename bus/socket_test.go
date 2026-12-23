@@ -286,3 +286,26 @@ func TestSocketContentNamesTheMessageAndHowToRead(t *testing.T) {
 		}
 	}
 }
+
+func TestDeliverPrefersSendOverTheSocket(t *testing.T) {
+	var sent, pushed []string
+	d := &SocketDelivery{
+		Allow: []string{"*"},
+		Send: func(s Session, _ string) bool {
+			sent = append(sent, s.Name)
+			return s.Name == "modded"
+		},
+		Push: func(_ context.Context, path, _ string) error {
+			pushed = append(pushed, path)
+			return nil
+		},
+	}
+	sessions := []Session{
+		{Name: "modded", Tmux: "hive-a", Status: "busy", SocketPath: "/a"},
+		{Name: "plain", Tmux: "hive-b", Status: "busy", SocketPath: "/b"},
+	}
+	reached := d.Deliver(context.Background(), Announcement{ID: "m", From: humanSender}, sessions)
+	if len(reached) != 2 || len(sent) != 2 || len(pushed) != 1 || pushed[0] != "/b" {
+		t.Fatalf("reached %v sent %v pushed %v", reached, sent, pushed)
+	}
+}

@@ -63,3 +63,15 @@ func TestModResetAt(t *testing.T) {
 		t.Fatalf("reset = %d %v, want %d", at, ok, reset.Unix())
 	}
 }
+
+func TestModDeliverMarksAMessageThatMayJoinTheTurn(t *testing.T) {
+	now := time.Now()
+	outbox := seedModState(t, now, "")
+	if !modDeliver("abc", modMessage{Text: "bus", Join: true}, now) {
+		t.Fatal("live mod refused the message")
+	}
+	data, err := os.ReadFile(outbox)
+	if err != nil || !strings.Contains(string(data), `"join":true`) {
+		t.Fatalf("outbox = %s, %v", data, err)
+	}
+}

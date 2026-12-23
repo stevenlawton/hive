@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/stevenlawton/hive/bus"
 )
@@ -49,6 +50,9 @@ func (r *busRuntime) SetSocketTargets(targets []string) {
 		Repo:   bus.CachedRepoRoot(),
 		Parent: b.Find,
 		Prev:   func(id string) string { return prevID(b.All(), id) },
+		Send: func(s bus.Session, content string) bool {
+			return modDeliver(s.SessionID, modMessage{Text: content, Join: true}, time.Now())
+		},
 	}
 	if seen, err := bus.OpenSeenStore(); err == nil {
 		r.socket.Seen = seen
