@@ -1318,6 +1318,8 @@ func (m model) handleTick() (tea.Model, tea.Cmd) {
 		}
 	}
 
+	m.updatePaneTitles()
+
 	// (The old tmux-bell-flag scan lived here. JSONL session events drive
 	// the flash now — handleSessionEvent flashes on "completed" and clears
 	// on "started"/"tool" — and the attention escalation below uses
@@ -1347,6 +1349,19 @@ func (m model) handleTick() (tea.Model, tea.Cmd) {
 
 	cmds = append(cmds, healthTick())
 	return m, tea.Batch(cmds...)
+}
+
+func (m *model) updatePaneTitles() {
+	titles := TmuxPaneTitles()
+	for _, tab := range m.workspace.Tabs {
+		if tab.SplitPane == nil {
+			continue
+		}
+		for i := range tab.SplitPane.Splits {
+			split := &tab.SplitPane.Splits[i]
+			split.Title = titles[split.SessionName]
+		}
+	}
 }
 
 func (m *model) applyFilter() {

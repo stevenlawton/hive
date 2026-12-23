@@ -10,6 +10,7 @@ import (
 // Split represents one pane in a split layout.
 type Split struct {
 	Label       string
+	Title       string
 	SessionName string
 	Terminal    *TerminalPane
 	// Ratio is this pane's proportional share of the split axis. Ratios need
@@ -17,6 +18,13 @@ type Split struct {
 	// and is treated as equal.
 	Ratio  float64
 	Folded bool
+}
+
+func (s Split) header() string {
+	if s.Title == "" {
+		return s.Label
+	}
+	return s.Label + " \u00b7 " + s.Title
 }
 
 // Minimum pane sizes enforced when adjusting the divider (see design spec
@@ -562,7 +570,7 @@ func (sp *SplitPane) View() string {
 			Height(split.Terminal.Height).
 			Render(content)
 		if !split.Folded {
-			rendered = titled(rendered, borderStyle, split.Label, split.Terminal.Width, sp.buttoned(split.Terminal.Width))
+			rendered = titled(rendered, borderStyle, split.header(), split.Terminal.Width, sp.buttoned(split.Terminal.Width))
 		}
 
 		panes = append(panes, rendered)
@@ -584,7 +592,7 @@ func (sp *SplitPane) foldedRow(i int) string {
 		tail = " " + expandGlyph + " " + fill + fill
 	}
 	room := sp.Width - lipgloss.Width(tail)
-	line := ansi.Truncate(fill+fill+" "+sp.Splits[i].Label+" ", room, "")
+	line := ansi.Truncate(fill+fill+" "+sp.Splits[i].header()+" ", room, "")
 	if pad := room - lipgloss.Width(line); pad > 0 {
 		line += strings.Repeat(fill, pad)
 	}
