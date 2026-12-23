@@ -39,8 +39,9 @@ const ink="#241a0c",wing="#dff1ff",wingEdge="#9cc4e4";
 
 const look=key=>({coat:pick(coats,key,"coat"),scarf:pick(scarves,key,"scarf")});
 
-function walker(key){
-  const s=svg(20,16,"walker"),{coat,scarf}=look(key),bee=group(s,"flyer");
+function walker(key,wild){
+  const own=look(key),coat=own.coat,scarf=wild?coat:own.scarf;
+  const s=svg(20,16,"walker"),bee=group(s,"flyer");
   const flap=group(bee,"flap");
   px(flap,wingEdge,[5,0,5,6],[10,2,4,4]);
   px(flap,wing,[6,1,3,5],[11,3,2,3]);
@@ -70,6 +71,7 @@ function sprite(key,pose,fill){
   cell(s);
   if(!empty){
     const {coat,scarf}=look(key);
+    s.style.setProperty("--d",-(hash(key)%2000)+"ms");
     const person=group(s,"person"),slump=pose==="idle"?3:0,y=slump;
     const wings=group(person,"wings");
     px(wings,wingEdge,[5,6+y*2,7,7],[4,7+y*2,1,4],[20,6+y*2,7,7],[27,7+y*2,1,4]);
@@ -78,12 +80,15 @@ function sprite(key,pose,fill){
     px(person,coat,[11,14+y,10,2],[11,18+y,10,2]);
     px(person,scarf,[11,12+y,10,2],[19,14+y,2,3]);
     px(person,coat,[12,5+y,8,1],[11,6+y,10,6]);
-    px(person,"var(--antenna)",[12,2+y,2,1],[13,3+y,1,2],[18,2+y,2,1],[18,3+y,1,2]);
+    px(group(person,"feeler"),"var(--antenna)",[12,2+y,2,1],[13,3+y,1,2]);
+    px(group(person,"feeler late"),"var(--antenna)",[18,2+y,2,1],[18,3+y,1,2]);
     if(pose==="idle")px(person,ink,[13,9+y,2,1],[17,9+y,2,1]);
-    else px(person,ink,[13,8,2,2],[17,8,2,2]);
+    else px(group(person,"eyes"),ink,[13,8,2,2],[17,8,2,2]);
     if(pose==="waiting"){
-      px(person,ink,[21,13,2,3],[23,8,2,6]);
-      px(person,coat,[23,6,2,2]);
+      px(person,ink,[21,13,2,3]);
+      const arm=group(person,"arm");
+      px(arm,ink,[23,8,2,6]);
+      px(arm,coat,[23,6,2,2]);
       px(person,ink,[15,11,2,1]);
     }
   }
@@ -105,15 +110,19 @@ function sprite(key,pose,fill){
       px(group(hands,"tap late"),ink,[19,17,2,3]);
     }
   }
-  if(pose==="shell")px(s,"#e8e4da",[23,16,3,3],[26,17,1,1]);
+  if(pose==="busy")for(const [i,x] of [3,6,9].entries())px(group(s,"pollen p"+i),"#ffc21f",[x,8,1,1]);
+  if(pose==="shell"){
+    px(s,"#e8e4da",[23,16,3,3],[26,17,1,1]);
+    for(const [i,x] of [23,25].entries())px(group(s,"steam p"+i),"var(--idle)",[x,13,1,2]);
+  }
   if(pose==="waiting"){
     const alert=group(s,"alert");
     px(alert,"#e0294a",[25,0,7,10]);
     px(alert,"#fff",[27,1,3,5],[27,7,3,2]);
   }
   if(pose==="idle"){
-    const zed=group(s,"zed");
-    px(zed,"var(--idle)",[23,3,5,1],[26,4,1,1],[25,5,1,1],[24,6,1,1],[23,7,5,1]);
+    px(group(s,"zed p0"),"var(--idle)",[22,6,3,1],[23,7,1,1],[22,8,3,1]);
+    px(group(s,"zed p1"),"var(--idle)",[25,2,4,1],[27,3,1,1],[26,4,1,1],[25,5,4,1]);
   }
   if(pose==="other"||pose==="stuck"){
     const mark=group(s,"alert");
@@ -125,6 +134,7 @@ function sprite(key,pose,fill){
     px(s,"#cfe3ee",[25,13,7,7]);
     px(s,"#fff8e2",[26,13,5,6]);
     px(s,full?"#c2341f":"#e89b0c",[26,19-h,5,h]);
+    px(group(s,"bubbling"),"#fff3c4",[28,18,1,1]);
   }
   return s;
 }
@@ -180,8 +190,11 @@ function label(n,bubble,name,state,about){
   put(n.querySelector(".about"),about);
 }
 
+const reactions=[];
 function updateLead(n,p){
-  const a=p.agent,state=stateOf(a);
+  const a=p.agent,state=stateOf(a),was=n.dataset.state;
+  n.dataset.state=state;
+  if(was&&was!==state&&lively())reactions.push(()=>react(n,was,state));
   classes(n,{busy:state==="busy",waiting:state==="waiting",shell:state==="shell",idle:state==="idle",none:state==="none",other:state==="other"});
   draw(n,p.session,state,a&&a.ctxPct?a.ctxPct:null);
   const bubble=!a?"":state==="waiting"?a.waitingFor||"Waiting for you":state==="idle"?"":a.doing||"";
@@ -201,19 +214,94 @@ const spot=(room,n)=>{
   const r=room.getBoundingClientRect(),b=n.getBoundingClientRect();
   return {x:b.left-r.left+b.width/2-22,y:b.top-r.top+b.height/2-18};
 };
-function walk(room,key,from,to,done){
-  const w=walker(key);
-  w.classList.toggle("left",to.x<from.x);
-  room.querySelector(".walkers").append(w);
-  const at=p=>({transform:"translate("+p.x+"px,"+p.y+"px)"});
-  const duration=Math.min(1800,Math.max(700,Math.hypot(to.x-from.x,to.y-from.y)*4));
-  const move=w.animate([at(from),at(to)],{duration,fill:"both",easing:"linear"});
+const at=(p,extra="")=>({transform:"translate("+p.x+"px,"+p.y+"px)"+extra});
+const rand=(min,max)=>min+Math.random()*(max-min);
+const lively=()=>drawn&&!document.hidden&&!calm.matches;
+function flight(from,to){
+  const dx=to.x-from.x,dy=to.y-from.y,length=Math.hypot(dx,dy)||1,lift=Math.min(70,length/3);
+  return Array.from({length:17},(_,i)=>{
+    const t=i/16,arc=Math.sin(Math.PI*t)*lift,wobble=Math.sin(t*Math.PI*6)*7*(1-t);
+    return at({x:from.x+dx*t-dy/length*wobble,y:from.y+dy*t+dx/length*wobble-arc});
+  });
+}
+function fly(layer,node,frames,duration,done){
+  layer.append(node);
+  const move=node.animate(frames,{duration,fill:"both",easing:"ease-in-out"});
   move.onfinish=move.oncancel=()=>{
-    w.remove();
+    node.remove();
     done?.();
   };
   return move;
 }
+function walk(room,key,from,to,done){
+  const w=walker(key);
+  w.classList.toggle("left",to.x<from.x);
+  const duration=Math.min(2200,Math.max(900,Math.hypot(to.x-from.x,to.y-from.y)*5));
+  return fly(room.querySelector(".walkers"),w,flight(from,to),duration,done);
+}
+function leave(room,key,from,door){
+  const w=walk(room,key,from,door,()=>room.querySelector(".door").animate(
+    [{transform:"scale(1)"},{transform:"scale(1.25,.8)"},{transform:"scale(.9,1.1)"},{transform:"scale(1)"}],{duration:350}));
+  px(w.effect.target.querySelector(".flyer"),"#e89b0c",[8,14,4,2],[9,13,2,1]);
+}
+
+function burst(room,desk){
+  const centre=spot(room,desk.querySelector(".sprite")),layer=room.querySelector(".walkers");
+  for(let i=0;i<10;i++){
+    const angle=i/10*Math.PI*2,reach=rand(45,85),drop=el("i","spark");
+    const out={x:centre.x+18+Math.cos(angle)*reach,y:centre.y+12+Math.sin(angle)*reach};
+    fly(layer,drop,[at({x:centre.x+18,y:centre.y+12}," scale(.4)"),at(out," scale(1.3) rotate(120deg)"),{...at({x:out.x,y:out.y+30}," scale(0)"),opacity:0}],rand(700,1100));
+  }
+}
+function react(desk,was,now){
+  const room=desk.closest(".room"),bee=desk.querySelector(".person");
+  if(!room||!bee)return;
+  const move=(frames,duration)=>bee.animate(frames.map(transform=>({transform,transformOrigin:"50% 50%"})),{duration,easing:"ease-in-out"});
+  if(was==="busy"&&now==="idle"){
+    burst(room,desk);
+    move(["none","translateY(-9px) rotate(180deg)","rotate(360deg)","scale(1.15,.85)","none"],1100);
+  }else if(was==="waiting"&&now==="busy"){
+    move(["none","translateY(-8px) scale(.92,1.1)","scale(1.12,.86)","translateY(-4px)","none"],700);
+  }
+}
+
+function drip(room){
+  const wall=room.querySelector(".wall"),drop=el("i","drip ambient");
+  const x=rand(20,room.clientWidth-20),y=wall.offsetHeight+4,fall=Math.max(40,room.clientHeight-y-20);
+  fly(room.querySelector(".walkers"),drop,[
+    at({x,y}," scale(.3)"),{...at({x,y:y+8}," scale(1,1.3)"),offset:.45},{...at({x,y:y+fall},""),opacity:0}],2600);
+}
+function visitor(room){
+  const w=walker(String(Math.random()),true),width=room.clientWidth,flip=Math.random()<.5;
+  const y=rand(50,Math.max(60,room.clientHeight-60));
+  w.classList.add("wild","ambient");
+  w.classList.toggle("left",flip);
+  const from={x:flip?width+10:-40,y},to={x:flip?-40:width+10,y:y+rand(-60,60)};
+  fly(room.querySelector(".walkers"),w,flight(from,to),rand(3500,5500));
+}
+setInterval(()=>{
+  if(!lively())return;
+  const rooms=[...document.querySelectorAll(".room")].filter(r=>{
+    const box=r.getBoundingClientRect();
+    return box.bottom>0&&box.top<innerHeight;
+  });
+  if(!rooms.length||document.querySelectorAll(".ambient").length>2)return;
+  const room=rooms[Math.floor(Math.random()*rooms.length)];
+  if(Math.random()<.6)drip(room);
+  else visitor(room);
+},1800);
+function swarm(){
+  if(calm.matches)return;
+  const layer=$("swarm");
+  if(layer.children.length)return;
+  for(let i=0;i<16;i++){
+    const w=walker("swarm"+i,i%3>0),y=rand(0,innerHeight-40),flip=i%2>0;
+    w.classList.toggle("left",flip);
+    const from={x:flip?innerWidth+rand(0,200):-rand(40,240),y},to={x:flip?-60:innerWidth+20,y:y+rand(-200,200)};
+    fly(layer,w,flight(from,to),rand(1400,2600));
+  }
+}
+document.querySelector("h1").onclick=swarm;
 
 function makeBay(p){
   const n=el("div","bay"),lead=desk("lead",()=>show({session:n.dataset.key}));
@@ -273,7 +361,7 @@ function updateRoom(n,t,walking){
   sync(bays,t.panes,p=>p.session,makeBay,(bay,p)=>updateBay(bay,p,moves),moves);
   return ()=>{
     const door=spot(n,wall.firstChild);
-    left.forEach(d=>walk(n,d.key,d.from,door));
+    left.forEach(d=>leave(n,d.key,d.from,door));
     arrived.forEach(d=>{
       d.classList.add("away");
       walks.set(d,walk(n,d.dataset.key,door,spot(n,d),()=>d.classList.remove("away")));
@@ -367,6 +455,7 @@ function render(data){
   sync(office,tabs,t=>t.id,makeRoom,(room,t)=>after.push(updateRoom(room,t,walking)));
   if(!tabs.length)office.append(el("div","empty","No tabs open in hive."));
   after.forEach(start=>start());
+  reactions.splice(0).forEach(start=>start());
   drawn=true;
   renderSheet();
 }
