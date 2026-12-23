@@ -42,6 +42,9 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "resume" {
 		os.Exit(runResumeCmd(os.Args[2:]))
 	}
+	if len(os.Args) > 1 && os.Args[1] == "state" {
+		os.Exit(runStateCmd(os.Args[2:]))
+	}
 	if len(os.Args) > 1 && os.Args[1] == "session-end" {
 		os.Exit(runSessionEndCmd(os.Stdin))
 	}
@@ -58,8 +61,12 @@ func main() {
 	// Serve the backlog alongside the TUI when configured. It runs in its own
 	// goroutine and its failures are printed, never fatal: hive is a terminal
 	// tool first, and a port already in use must not stop it opening.
+	restartStateUnit(home)
 	if cfg.WebPort > 0 {
-		go serveAlongside(cfg.WebPort)
+		go func() {
+			waitForStateUnit(home, cfg.WebPort)
+			serveAlongside(cfg.WebPort)
+		}()
 	}
 
 	if err := startSessionWatcher(); err != nil {

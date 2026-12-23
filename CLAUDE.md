@@ -29,6 +29,7 @@ Config lives at `~/.config/hive/config.yaml` (see `config.example.yaml`). The to
 
 ## Layout notes
 
+- `~/.config/hive/state.json` is the live record of tmux sessions. `hive state watch` (the `hive.service` user unit) keeps it, restores it after a reboot and, while no TUI is open, serves `web_port` and runs the bus watcher; `state-history/` holds earlier copies for `hive state restore <file>`.
 - `bus/` is the cross-session message bus (`hive bus ...`, MCP server `hive bus mcp-serve`).
 - `ui/` holds rendering; `ui/ansistate.go` carries SGR state across captured tmux rows.
 - `cmd_*.go` are CLI verbs (`new`, `todo`, `bus`, `claude`, `session-end`, `serve`, `tokens`). `hive claude audit` lints every repo's Claude setup and `hive claude init <repo>` drafts a missing CLAUDE.md.
