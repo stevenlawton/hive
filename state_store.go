@@ -22,7 +22,6 @@ const (
 	kindShell   = "shell"
 )
 
-// SavedSession is one tmux session, with enough to recreate it.
 type SavedSession struct {
 	Name           string `json:"name"`
 	Cwd            string `json:"cwd"`
@@ -33,8 +32,6 @@ type SavedSession struct {
 	Title          string `json:"title,omitempty"`
 }
 
-// SavedState is the live record of the running sessions. Outside lists claude
-// conversations running in no tmux session; a restore gives each one.
 type SavedState struct {
 	SavedAt  time.Time      `json:"saved_at"`
 	Boot     string         `json:"boot"`
@@ -94,7 +91,6 @@ func (s *StateStore) Save(st SavedState) error {
 	return os.Rename(tmp.Name(), s.path())
 }
 
-// Load returns the record, and false when there is nothing usable in it.
 func (s *StateStore) Load() (SavedState, bool) {
 	if s == nil {
 		return SavedState{}, false
@@ -114,8 +110,6 @@ func loadStateFile(path string) (SavedState, bool) {
 	return st, true
 }
 
-// Record writes st. An empty result from a different tmux server is ignored,
-// and whenever a session drops out the old record is copied to state-history.
 func (s *StateStore) Record(st SavedState) error {
 	old, ok := s.Load()
 	if ok {
@@ -260,8 +254,6 @@ func flagValue(args []string, flag string) string {
 	return ""
 }
 
-// resumeDir is the folder claude --resume has to run in: the one its
-// transcript is filed under. ok is false when there is no transcript yet.
 func resumeDir(projectDir, id string, candidates ...string) (string, bool) {
 	paths, _ := filepath.Glob(filepath.Join(projectDir, "*", id+".jsonl"))
 	if len(paths) == 0 {
@@ -343,12 +335,10 @@ func collectState(store *StateStore) (SavedState, error) {
 	return st, nil
 }
 
-// restoreSessions recreates the recorded sessions that are not running and
-// returns how many it started.
 func restoreSessions(cfg *Config, st SavedState, out io.Writer) int {
 	running := resumer{sessionDir: sessionsDir(), procDir: "/proc"}.running
 	restored := 0
-	for _, s := range append(slices.Clone(st.Sessions), nameOutside(cfg, st)...) {
+	for _, s := range append(slices.Clone(st.Sessions), nameIdleOutside(cfg, st)...) {
 		if s.Name == "" || TmuxHasSession(s.Name) {
 			continue
 		}
@@ -362,9 +352,7 @@ func restoreSessions(cfg *Config, st SavedState, out io.Writer) int {
 	return restored
 }
 
-// nameOutside gives each conversation that had no tmux session a free name,
-// skipping those already running again.
-func nameOutside(cfg *Config, st SavedState) []SavedSession {
+func nameIdleOutside(cfg *Config, st SavedState) []SavedSession {
 	if len(st.Outside) == 0 {
 		return nil
 	}
@@ -440,8 +428,6 @@ func (m *model) restoreState(st SavedState) int {
 	return restored
 }
 
-// pendingRestore reports whether the record has sessions that are not
-// currently running — the only case worth prompting about.
 func pendingRestore(st SavedState) bool {
 	for _, sess := range st.Sessions {
 		if sess.Name != "" && !TmuxHasSession(sess.Name) {

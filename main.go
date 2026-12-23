@@ -61,10 +61,10 @@ func main() {
 	// Serve the backlog alongside the TUI when configured. It runs in its own
 	// goroutine and its failures are printed, never fatal: hive is a terminal
 	// tool first, and a port already in use must not stop it opening.
-	restartStateUnit(home)
+	restartRunningStateUnit(home)
 	if cfg.WebPort > 0 {
 		go func() {
-			waitForStateUnit(home, cfg.WebPort)
+			waitForPortHandover(home, cfg.WebPort)
 			serveAlongside(cfg.WebPort)
 		}()
 	}
