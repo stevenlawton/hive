@@ -25,6 +25,8 @@ type liveTab struct {
 type liveBoard struct {
 	Open  int        `json:"open"`
 	Tasks []liveTask `json:"tasks"`
+	URL   string     `json:"url,omitempty"`
+	Error string     `json:"error,omitempty"`
 }
 
 type liveTask struct {
@@ -127,7 +129,7 @@ func apiLive(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if tab.repoPath != "" {
-			tab.Board = boardFor(loadTodos(tab.repoPath))
+			tab.Board = repoBoard(cfg, tab.repoPath)
 		}
 		tabs[i] = tab
 	}

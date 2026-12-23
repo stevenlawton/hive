@@ -54,6 +54,7 @@ workspaces:
     remote: true                 # Auto-start claude remote-control session
     favourite: true              # Pin to favourites section
     # yolo: true                 # Start claude with bypassPermissions
+    # tickets: github            # Office board shows this repo's GitHub issues (default: hive todo)
     # worktree_init: true        # Run this repo's scripts/wt-init.sh in each new
                                  # worktree before claude starts. Off by default:
                                  # it executes a script the repo controls, so it

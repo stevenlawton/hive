@@ -35,6 +35,7 @@ type WorkspaceConfig struct {
 	Remote       bool   `yaml:"remote,omitempty"`
 	Favourite    bool   `yaml:"favourite,omitempty"`
 	Collection   bool   `yaml:"collection,omitempty"`
+	Tickets      string `yaml:"tickets,omitempty"`
 
 	BuildConcurrency  int `yaml:"build_concurrency,omitempty"`  // parallel /build workers; 0 = default
 	RefineConcurrency int `yaml:"refine_concurrency,omitempty"` // parallel /refine planners; 0 = default
@@ -357,6 +358,9 @@ func mergeWorkspace(a, b WorkspaceConfig) WorkspaceConfig {
 	}
 	if b.Description != "" {
 		out.Description = b.Description
+	}
+	if b.Tickets != "" {
+		out.Tickets = b.Tickets
 	}
 	out.Yolo = a.Yolo || b.Yolo
 	out.WorktreeInit = a.WorktreeInit || b.WorktreeInit
