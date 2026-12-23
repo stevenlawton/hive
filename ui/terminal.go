@@ -172,12 +172,24 @@ func tintedLine(line string, width int, bg string) string {
 	if bg == "" {
 		return line + "\033[0m\033[K"
 	}
-	body := strings.ReplaceAll(line, "\033[0m", "\033[0m"+bg)
+	body := sgrSeqRe.ReplaceAllStringFunc(line, func(seq string) string {
+		if leavesDefaultBackground(seq) {
+			return seq + bg
+		}
+		return seq
+	})
 	pad := width - lipgloss.Width(line)
 	if pad < 0 {
 		pad = 0
 	}
 	return bg + body + strings.Repeat(" ", pad) + "\033[0m\033[K"
+}
+
+func leavesDefaultBackground(seq string) bool {
+	probe := newSGRCarry()
+	probe.bg = "set"
+	probe.Consume(seq)
+	return probe.bg == ""
 }
 
 // toneBackground is a deliberately dark wash. Claude Code paints foreground
