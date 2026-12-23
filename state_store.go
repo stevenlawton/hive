@@ -34,7 +34,7 @@ type SavedSession struct {
 }
 
 // SavedState is the live record of the running sessions. Outside lists claude
-// conversations running in no tmux session; they are reported, not restarted.
+// conversations running in no tmux session; a restore gives each one.
 type SavedState struct {
 	SavedAt  time.Time      `json:"saved_at"`
 	Boot     string         `json:"boot"`
@@ -348,7 +348,7 @@ func collectState(store *StateStore) (SavedState, error) {
 func restoreSessions(cfg *Config, st SavedState, out io.Writer) int {
 	running := resumer{sessionDir: sessionsDir(), procDir: "/proc"}.running
 	restored := 0
-	for _, s := range st.Sessions {
+	for _, s := range append(slices.Clone(st.Sessions), nameOutside(cfg, st)...) {
 		if s.Name == "" || TmuxHasSession(s.Name) {
 			continue
 		}
@@ -359,10 +359,35 @@ func restoreSessions(cfg *Config, st SavedState, out io.Writer) int {
 		fmt.Fprintf(out, "restored %s in %s\n", s.Name, s.Cwd)
 		restored++
 	}
-	for _, s := range st.Outside {
-		fmt.Fprintf(out, "was outside tmux: cd %s && claude --resume %s\n", shellQuote(s.Cwd), s.ClaudeID)
-	}
 	return restored
+}
+
+// nameOutside gives each conversation that had no tmux session a free name,
+// skipping those already running again.
+func nameOutside(cfg *Config, st SavedState) []SavedSession {
+	if len(st.Outside) == 0 {
+		return nil
+	}
+	repos := listedRepos(cfg)
+	running := resumer{sessionDir: sessionsDir(), procDir: "/proc"}.running
+	taken := map[string]bool{}
+	for _, s := range st.Sessions {
+		taken[s.Name] = true
+	}
+	var out []SavedSession
+	for _, s := range st.Outside {
+		if up, err := running(s.ClaudeID); s.ClaudeID == "" || up || err != nil {
+			continue
+		}
+		dir := filepath.Base(s.Cwd)
+		if repo, ok := repoForDir(repos, s.Cwd); ok {
+			dir = repo.DirName
+		}
+		s.Name = nextSessionName(dir, func(n string) bool { return taken[n] || TmuxHasSession(n) })
+		taken[s.Name] = true
+		out = append(out, s)
+	}
+	return out
 }
 
 func startSaved(cfg *Config, s SavedSession, running func(string) (bool, error)) error {
