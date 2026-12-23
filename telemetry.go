@@ -632,6 +632,9 @@ func readSessionSnapshotsFrom(dir string, cfg TelemetryConfig, now time.Time) ma
 		if s.TmuxSession == "" {
 			continue
 		}
+		if applyModMeasure(&s, now) {
+			s.Verdict, s.Reason = computeVerdict(s, cfg, now)
+		}
 		s.Stale = snapshotStale(s, cfg, now)
 
 		// Two Claude sessions in one directory resolve to the same tmux name,

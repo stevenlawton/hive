@@ -9,12 +9,35 @@ import (
 	"time"
 )
 
-const modBeatStale = 15 * time.Second
+const (
+	modBeatStale  = 15 * time.Second
+	modResetBelow = 50.0
+)
 
 type modState struct {
 	Session      string `json:"session"`
 	At           int64  `json:"at"`
+	Busy         bool   `json:"busy"`
 	BlockedUntil string `json:"blockedUntil"`
+
+	BlockedWindow string         `json:"blockedWindow"`
+	BlockedAt     int64          `json:"blockedAt"`
+	RatesAt       int64          `json:"ratesAt"`
+	RateLimits    []modRateLimit `json:"rateLimits"`
+	MeasuredAt    int64          `json:"measuredAt"`
+	Context       *modContext    `json:"context"`
+	CostUSD       *float64       `json:"costUsd"`
+}
+
+type modRateLimit struct {
+	Kind        string  `json:"kind"`
+	PercentUsed float64 `json:"percentUsed"`
+	ResetsAt    string  `json:"resetsAt"`
+}
+
+type modContext struct {
+	Tokens  *int     `json:"tokens"`
+	Percent *float64 `json:"percent"`
 }
 
 type modMessage struct {
@@ -102,4 +125,48 @@ func modDeliver(id string, message modMessage, now time.Time) bool {
 		return false
 	}
 	return os.Link(file.Name(), outbox) == nil
+}
+
+func modResetEarly(session string, now time.Time) bool {
+	own, ok := liveModState(session, now)
+	if !ok || own.BlockedUntil == "" || own.BlockedAt == 0 {
+		return false
+	}
+	paths, err := filepath.Glob(filepath.Join(modDir(), "*.state.json"))
+	if err != nil {
+		return false
+	}
+	for _, path := range paths {
+		other, _ := readModState(strings.TrimSuffix(filepath.Base(path), ".state.json"), now)
+		if other.RatesAt <= own.BlockedAt {
+			continue
+		}
+		for _, limit := range other.RateLimits {
+			if limit.Kind == own.BlockedWindow && limit.PercentUsed < modResetBelow {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func applyModMeasure(s *SessionSnapshot, now time.Time) bool {
+	state, _ := readModState(s.SessionID, now)
+	if state.MeasuredAt == 0 || !time.UnixMilli(state.MeasuredAt).After(s.CapturedAt) {
+		return false
+	}
+	if c := state.Context; c != nil && c.Percent != nil && c.Tokens != nil {
+		s.CtxPct, s.CtxTokens = *c.Percent, *c.Tokens
+	}
+	if state.CostUSD != nil {
+		s.CostUSD = *state.CostUSD
+	}
+	for _, limit := range state.RateLimits {
+		at, err := time.Parse(time.RFC3339, limit.ResetsAt)
+		if limit.Kind == "five_hour" && err == nil {
+			s.HasFiveHour, s.FiveHourPct, s.FiveHourResetsAt = true, limit.PercentUsed, at.Unix()
+		}
+	}
+	s.CapturedAt = time.UnixMilli(state.MeasuredAt)
+	return true
 }

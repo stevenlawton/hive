@@ -414,6 +414,13 @@ func (m *model) runFutureQueues(now time.Time) tea.Cmd {
 		return nil
 	}
 
+	for session, q := range queues {
+		if q.ArmedFor > now.Add(-futureFireGrace).Unix() && modResetEarly(session, now) {
+			q.ArmedFor = now.Add(-futureFireGrace).Unix()
+			queues[session] = q
+		}
+	}
+
 	generating := m.runningSessions()
 	next, sends, changed := futureWorkFor(
 		queues, generating, m.resumedSessions(generating, now), m.futureStore.ResumeText(), now)
@@ -476,6 +483,10 @@ func (m model) resumedSessions(generating map[string]bool, now time.Time) map[st
 
 	out := map[string]bool{}
 	for session := range generating {
+		if state, ok := liveModState(session, now); ok {
+			out[session] = state.Busy && state.BlockedUntil == ""
+			continue
+		}
 		if s, ok := snaps[session]; ok && !s.Stale {
 			out[session] = true
 		}

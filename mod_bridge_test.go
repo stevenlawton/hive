@@ -75,3 +75,44 @@ func TestModDeliverMarksAMessageThatMayJoinTheTurn(t *testing.T) {
 		t.Fatalf("outbox = %s, %v", data, err)
 	}
 }
+
+func writeModState(t *testing.T, id, state string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(modDir(), id+".state.json"), []byte(state), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestModResetEarlyNeedsALaterReadingFromAnotherSession(t *testing.T) {
+	now := time.Now()
+	seedModState(t, now, "")
+	blocked := now.Add(-time.Minute).UnixMilli()
+	writeModState(t, "abc", fmt.Sprintf(`{"session":"abc","at":%d,"blockedUntil":"2099-01-01T00:00:00.000Z","blockedWindow":"seven_day","blockedAt":%d}`, now.UnixMilli(), blocked))
+	other := func(ratesAt int64, pct float64) string {
+		return fmt.Sprintf(`{"session":"def","at":%d,"ratesAt":%d,"rateLimits":[{"kind":"seven_day","percentUsed":%v}]}`, now.UnixMilli(), ratesAt, pct)
+	}
+	for _, tc := range []struct {
+		ratesAt int64
+		pct     float64
+		want    bool
+	}{{blocked - 1, 0, false}, {blocked + 1, 100, false}, {blocked + 1, 0, true}} {
+		writeModState(t, "def", other(tc.ratesAt, tc.pct))
+		if got := modResetEarly("hive-x", now); got != tc.want {
+			t.Errorf("ratesAt %d pct %v: got %v", tc.ratesAt-blocked, tc.pct, got)
+		}
+	}
+}
+
+func TestApplyModMeasureOnlyTakesNewerFigures(t *testing.T) {
+	now := time.Now()
+	seedModState(t, now, "")
+	writeModState(t, "abc", fmt.Sprintf(`{"session":"abc","at":%d,"measuredAt":%d,"costUsd":3,"context":{"tokens":500,"percent":50}}`, now.UnixMilli(), now.UnixMilli()))
+	older := SessionSnapshot{SessionID: "abc", CapturedAt: now.Add(-time.Minute), CtxPct: 10}
+	if !applyModMeasure(&older, now) || older.CtxPct != 50 || older.CtxTokens != 500 || older.CostUSD != 3 {
+		t.Fatalf("older snapshot = %+v", older)
+	}
+	newer := SessionSnapshot{SessionID: "abc", CapturedAt: now.Add(time.Minute), CtxPct: 10}
+	if applyModMeasure(&newer, now) || newer.CtxPct != 10 {
+		t.Fatalf("newer snapshot overwritten: %+v", newer)
+	}
+}
