@@ -303,7 +303,7 @@ function subDetail(s){
   return n;
 }
 
-let tabs=[],selected=null;
+let tabs=[],selected=null,drawn=false;
 function renderSheet(){
   $("sheet").hidden=!selected;
   if(!selected)return;
@@ -319,7 +319,10 @@ function renderSheet(){
   $("detail").replaceChildren(body);
   box.scrollTop=top;
 }
+const linked=()=>location.hash.length>1?{session:decodeURIComponent(location.hash.slice(1))}:null;
+addEventListener("hashchange",()=>{if(linked())show(linked())});
 function show(what){
+  if(!what&&location.hash)history.replaceState(null,"",location.pathname);
   selected=what;
   renderSheet();
 }
@@ -341,9 +344,9 @@ function renderNeeds(){
   document.title=(waiting.length?"("+waiting.length+") ":"")+"Hive Office";
 }
 
-let drawn=false;
 function render(data){
   tabs=data.tabs;
+  if(!drawn)selected=linked();
   renderNeeds();
   const office=$("office");
   office.querySelector(":scope>.empty")?.remove();
