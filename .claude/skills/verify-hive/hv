@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cmd=${1:?usage: hv start|doctor|keys|type|screen|wait|snap|claude|inner|claude-version|stop}
+shift
+
+REAL_HOME=$(getent passwd "$(id -u)" | cut -d: -f6)
+EVIDENCE_BASE=$REAL_HOME/.local/state/hive-verify
+
+if [ "$cmd" = start ]; then
+  repo=$(git -C "$(dirname "$(readlink -f "$0")")" rev-parse --show-toplevel)
+  real_claude=$(PATH=$REAL_HOME/.local/bin:$PATH command -v claude)
+  root=$(mktemp -d /tmp/hv.XXXXXX)
+  id=$(basename "$root")
+  mkdir -p "$root"/{bin,real,run,data,tmux,home/.claude,home/.config/hive,repos,scratch} "$EVIDENCE_BASE/$id"
+  chmod 700 "$root/run" "$root/tmux"
+
+  go -C "$repo" build -o "$root/hive" .
+
+  ln -s "$(readlink -f "$real_claude")" "$root/real/claude"
+  cat >"$root/bin/claude" <<EOF
+#!/bin/sh
+exec env HOME='$REAL_HOME' DISABLE_AUTOUPDATER=1 '$root/real/claude' "\$@"
+EOF
+  chmod +x "$root/bin/claude"
+
+  ln -s "$REAL_HOME/.claude/sessions" "$root/home/.claude/sessions"
+  ln -s "$REAL_HOME/.claude/projects" "$root/home/.claude/projects"
+  echo "export PATH='$root/bin':\$PATH" >"$root/home/.profile"
+
+  for name in vfy-alpha vfy-beta; do
+    git init -q -b main "$root/repos/$name"
+    echo "# $name" >"$root/repos/$name/README.md"
+    git -C "$root/repos/$name" add README.md
+    git -C "$root/repos/$name" -c user.name=verify -c user.email=verify@localhost commit -qm seed
+  done
+
+  cat >"$root/home/.config/hive/config.yaml" <<EOF
+repos_dir: $root/repos
+scratch_dir: $root/scratch
+default_action: claude
+notifications:
+  desktop: false
+  sound: false
+  tab_flash: true
+EOF
+
+  echo "$(git -C "$repo" rev-parse --short HEAD)$(git -C "$repo" diff --quiet HEAD -- '*.go' || echo +dirty)" >"$root/revision"
+
+  env -u TMUX tmux -f /dev/null -S "$root/outer.sock" new-session -d -s hive -x 180 -y 45 -c "$root/repos" \
+    "exec env -i PATH='$root/bin:/usr/local/bin:/usr/bin:/bin' TERM=xterm-256color LANG=C.UTF-8 USER='$USER' SHELL=/bin/bash HOME='$root/home' XDG_RUNTIME_DIR='$root/run' XDG_DATA_HOME='$root/data' TMUX_TMPDIR='$root/tmux' '$root/hive' 2>'$root/hive.err'"
+
+  echo "export HV=$root"
+  echo "evidence: $EVIDENCE_BASE/$id"
+  exit 0
+fi
+
+: "${HV:?export HV=<root printed by hv start>}"
+case $HV in /tmp/hv.*) ;; *) echo "HV must be a /tmp/hv.* run root" >&2; exit 2 ;; esac
+[ -d "$HV" ] || { echo "no run at $HV" >&2; exit 2; }
+
+evidence=$EVIDENCE_BASE/$(basename "$HV")
+outer() { env -u TMUX tmux -S "$HV/outer.sock" "$@"; }
+inner() { env -u TMUX TMUX_TMPDIR="$HV/tmux" tmux "$@"; }
+screen() { outer capture-pane -p -t hive; }
+
+case $cmd in
+keys) outer send-keys -t hive "$@" ;;
+type) outer send-keys -t hive -l "$1" ;;
+screen) screen ;;
+wait)
+  for _ in $(seq $((${2:-30} * 2))); do
+    screen | grep -qE -- "$1" && exit 0
+    sleep 0.5
+  done
+  echo "timed out waiting for: $1" >&2
+  screen >&2
+  exit 1
+  ;;
+snap)
+  screen >"$evidence/$1.txt"
+  echo "$evidence/$1.txt"
+  ;;
+inner) inner "$@" ;;
+claude)
+  pane=$(inner display-message -p -t "=hive-$1:" '#{pane_id}')
+  pid=$(inner display-message -p -t "=hive-$1:" '#{pane_pid}')
+  child=$(cat /proc/"$pid"/task/*/children | awk '{print $1}')
+  record=$REAL_HOME/.claude/sessions/${child:-$pid}.json
+  [ -f "$record" ] || { echo "pane=$pane no claude"; exit 0; }
+  python3 -I -c 'import json,sys; d=json.load(open(sys.argv[2])); print("pane=%s pid=%s version=%s session=%s status=%s" % (sys.argv[1], d["pid"], d["version"], d["sessionId"], d["status"]))' "$pane" "$record"
+  ;;
+claude-version)
+  target=$REAL_HOME/.local/share/claude/versions/$1
+  [ -x "$target" ] || { ls "$REAL_HOME/.local/share/claude/versions" >&2; exit 1; }
+  ln -sfn "$target" "$HV/real/claude"
+  ;;
+doctor)
+  fail=0
+  check() { if eval "$2" >/dev/null 2>&1; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
+  pid=$(outer display-message -p -t hive '#{pane_pid}' 2>/dev/null || echo 0)
+  check "hive is running from this run root" '[ "$(readlink /proc/$pid/exe)" = "$HV/hive" ]'
+  check "hive HOME is the disposable one" 'tr "\0" "\n" </proc/$pid/environ | grep -qx "HOME=$HV/home"'
+  check "hive is not inside another tmux" '! tr "\0" "\n" </proc/$pid/environ | grep -q "^TMUX="'
+  check "inner tmux server is private" '[ -S "$HV/tmux/tmux-$(id -u)/default" ]'
+  check "real Claude settings do not point at this run" '! grep -q "$HV/hive" "$REAL_HOME/.claude/settings.json" "$REAL_HOME/.claude/CLAUDE.md" "$REAL_HOME/.claude.json"'
+  check "screen shows hive" 'screen | grep -q vfy-alpha'
+  echo "revision $(cat "$HV/revision")"
+  echo "claude   $(basename "$(readlink "$HV/real/claude")")"
+  [ -s "$HV/hive.err" ] && { echo "--- hive stderr"; cat "$HV/hive.err"; }
+  exit $fail
+  ;;
+stop)
+  inner kill-server 2>/dev/null || true
+  outer kill-server 2>/dev/null || true
+  sleep 2
+  rm -f "$HV/home/.claude/sessions" "$HV/home/.claude/projects"
+  chmod -R u+w "$HV"
+  rm -rf -- "$HV"
+  echo "stopped; evidence kept in $evidence"
+  ls "$evidence"
+  ;;
+*)
+  echo "unknown command: $cmd" >&2
+  exit 2
+  ;;
+esac
