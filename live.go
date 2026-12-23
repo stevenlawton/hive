@@ -42,6 +42,7 @@ type liveAgent struct {
 }
 
 type liveSubagent struct {
+	ID          string    `json:"id"`
 	Type        string    `json:"type"`
 	Description string    `json:"description"`
 	Model       string    `json:"model,omitempty"`
@@ -179,6 +180,7 @@ func currentSubagents(dir string, claudeStarted, now time.Time) []liveSubagent {
 			continue
 		}
 		sub := liveSubagent{
+			ID:          strings.TrimSuffix(filepath.Base(path), ".meta.json"),
 			Type:        meta.AgentType,
 			Description: clip(meta.Description, liveDescriptionRunes),
 			Model:       meta.Model,
