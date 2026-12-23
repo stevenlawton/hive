@@ -488,3 +488,27 @@ func TestSplitPaneLastOpenPaneStaysOpen(t *testing.T) {
 	sp.Collapse(0)
 	assertSizes(t, sp, 77, 3)
 }
+
+func TestSplitPaneHeaderShowsSessionTitle(t *testing.T) {
+	for _, o := range []SplitOrientation{SplitVertical, SplitHorizontal} {
+		sp := foldTestPane(o, 80, 14, 2)
+		sp.Splits[0].Title = "Fix login"
+		view := ansi.Strip(sp.View())
+		if !strings.Contains(view, "─ main · Fix login ─") || !strings.Contains(view, "─ wt:auth ─") {
+			t.Errorf("orientation %d:\n%s", o, view)
+		}
+
+		sp.Splits[1].Title = strings.Repeat("long title ", 20)
+		if o == SplitHorizontal {
+			sp.Collapse(1)
+		}
+		for _, line := range strings.Split(ansi.Strip(sp.View()), "\n") {
+			if got := lipgloss.Width(line); got > 80 {
+				t.Errorf("orientation %d: line is %d wide", o, got)
+			}
+		}
+		if o == SplitHorizontal && !strings.Contains(ansi.Strip(sp.View()), "wt:auth · long") {
+			t.Errorf("folded row lacks title:\n%s", ansi.Strip(sp.View()))
+		}
+	}
+}

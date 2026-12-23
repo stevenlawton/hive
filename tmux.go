@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 const (
@@ -378,6 +379,30 @@ func TmuxPaneTitle(sessionName string) (string, error) {
 		return "", err
 	}
 	return strings.TrimSpace(out), nil
+}
+
+func TmuxPaneTitles() map[string]string {
+	out, err := tmuxOutput("list-panes", "-a", "-f", "#{&&:#{window_active},#{pane_active}}",
+		"-F", "#{session_name}\t#{pane_title}")
+	if err != nil {
+		return nil
+	}
+	return parsePaneTitles(out)
+}
+
+func parsePaneTitles(out string) map[string]string {
+	titles := map[string]string{}
+	for _, line := range strings.Split(out, "\n") {
+		name, raw, _ := strings.Cut(line, "\t")
+		glyph, size := utf8.DecodeRuneInString(raw)
+		if glyph != '✳' && (glyph < '\u2800' || glyph > '\u28ff') {
+			continue
+		}
+		if title := strings.TrimSpace(raw[size:]); title != "" && title != "Claude Code" {
+			titles[name] = title
+		}
+	}
+	return titles
 }
 
 func TmuxCapturePane(sessionName string) (string, error) {
