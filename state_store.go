@@ -196,8 +196,12 @@ func tmuxPanes() ([]tmuxPane, error) {
 	if err != nil {
 		return nil, fmt.Errorf("tmux list-panes: %w", err)
 	}
+	return parsePanes(out), nil
+}
+
+func parsePanes(out string) []tmuxPane {
 	var panes []tmuxPane
-	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+	for _, line := range strings.Split(out, "\n") {
 		f := strings.SplitN(line, "\t", 6)
 		if len(f) != 6 {
 			continue
@@ -208,7 +212,7 @@ func tmuxPanes() ([]tmuxPane, error) {
 		}
 		panes = append(panes, tmuxPane{f[0], f[1], f[2], f[3], f[4], start})
 	}
-	return panes, nil
+	return panes
 }
 
 func liveClaudes(panes []tmuxPane) []liveClaude {

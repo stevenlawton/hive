@@ -546,19 +546,19 @@ var busAnnounce = func(head, body string) {
 	_ = runBusCmd([]string{"announce", head, "--body", body})
 }
 
-// serveWhenFree waits for the port, which a hive TUI may be holding, then
-// serves the web UI on it.
-func serveWhenFree(port int) {
-	for ; ; time.Sleep(5 * time.Second) {
-		ln, err := net.Listen("tcp", fmt.Sprintf("0.0.0.0:%d", port))
-		if err != nil {
-			continue
-		}
-		srv := &http.Server{Handler: newServeMux(), ReadHeaderTimeout: 10 * time.Second}
-		if err := srv.Serve(ln); err != nil {
+// serveWeb starts the web UI if the port is free.
+func serveWeb(port int) *http.Server {
+	ln, err := net.Listen("tcp", fmt.Sprintf("0.0.0.0:%d", port))
+	if err != nil {
+		return nil
+	}
+	srv := &http.Server{Handler: newServeMux(), ReadHeaderTimeout: 10 * time.Second}
+	go func() {
+		if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
 			fmt.Fprintf(os.Stderr, "hive web: %v\n", err)
 		}
-	}
+	}()
+	return srv
 }
 
 // serveAlongside runs the web UI beside the TUI. It never takes hive down: a

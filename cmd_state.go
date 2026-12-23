@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,8 +19,8 @@ const stateUsage = `usage: hive state save|restore [file]|watch|install
 
 save      record every tmux session and its claude conversation now
 restore   recreate recorded sessions that are not running; never kills anything
-watch     restore once after a reboot, then keep the record current, serve the
-          web UI whenever web_port is free and run the bus while no TUI is open
+watch     restore once after a reboot, then keep the record current, and while
+          no TUI is open serve the web UI and run the bus
 install   run watch as a systemd user service from boot
 `
 
@@ -85,21 +86,18 @@ func stateFail(err error) int {
 }
 
 func watchState(cfg *Config, store *StateStore) {
-	if cfg.WebPort > 0 {
-		go serveWhenFree(cfg.WebPort)
-	}
 	if st, ok := store.Load(); ok && st.Boot != bootID() {
 		waitForNetwork(time.Minute)
 		restoreSessions(cfg, st, os.Stdout)
 		time.Sleep(stateInterval)
 	}
 	lastErr := ""
-	var headless *busRuntime
+	var headless headlessHive
 	for ; ; time.Sleep(stateInterval) {
 		if shuttingDown() {
 			continue
 		}
-		headless = keepBus(cfg, store, headless)
+		headless.keep(cfg, store)
 		st, err := collectState(store)
 		if err == nil && !shuttingDown() {
 			err = store.Record(st)
@@ -116,30 +114,79 @@ func tuiRunning() bool {
 	return err == nil && slices.Contains(strings.Split(strings.TrimSpace(out), "\n"), "__hive_control__")
 }
 
-// keepBus runs the bus watcher while no TUI is doing it, so it is never run twice.
-func keepBus(cfg *Config, store *StateStore, rt *busRuntime) *busRuntime {
+// headlessHive is what a TUI would otherwise be doing: the web UI and the bus.
+type headlessHive struct {
+	bus *busRuntime
+	web *http.Server
+}
+
+// keep runs them only while no TUI is open, so neither is ever run twice.
+func (h *headlessHive) keep(cfg *Config, store *StateStore) {
 	if tuiRunning() {
-		if rt != nil {
-			rt.Stop()
+		if h.bus != nil {
+			h.bus.Stop()
+			h.bus = nil
 		}
-		return nil
+		if h.web != nil {
+			_ = h.web.Close()
+			h.web = nil
+		}
+		return
 	}
-	if rt != nil {
-		return rt
+	if cfg.WebPort > 0 {
+		st, _ := store.Load()
+		tabs := savedTabs(st, listedRepos(cfg))
+		publishedTabs.Store(&tabs)
+		if h.web == nil {
+			h.web = serveWeb(cfg.WebPort)
+		}
+	}
+	if h.bus != nil {
+		return
 	}
 	b, err := bus.Open("steve")
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "hive state: bus unavailable: %v\n", err)
-		return nil
+		return
 	}
-	rt = newBusRuntime(b)
-	rt.SetSocketTargets(cfg.BusSocketTargets)
-	rt.SetPeerSource(func() []bus.Peer {
+	h.bus = newBusRuntime(b)
+	h.bus.SetSocketTargets(cfg.BusSocketTargets)
+	h.bus.SetPeerSource(func() []bus.Peer {
 		st, _ := store.Load()
 		return savedPeers(st)
 	})
-	rt.Start()
-	return rt
+	h.bus.Start()
+}
+
+func savedTabs(st SavedState, repos []Repo) []liveTab {
+	bySession := map[string]Repo{}
+	for _, r := range repos {
+		bySession[TmuxSessionName(r.DirName, false)] = r
+	}
+	tabs := []liveTab{}
+	index := map[string]int{}
+	for _, s := range st.Sessions {
+		name := s.Name
+		if base, _, extra := splitExtraKey(name); extra {
+			name = base
+		}
+		repo, ok := bySession[name]
+		if !ok {
+			continue
+		}
+		parent, label := parentRepo(repos, repo), repo.Short
+		if repo.IsWorktree {
+			label = "wt:" + repo.WorktreeBranch
+		}
+		i, ok := index[parent.DirName]
+		if !ok {
+			i = len(tabs)
+			index[parent.DirName] = i
+			tabs = append(tabs, liveTab{ID: parent.DirName, repoPath: parent.Path})
+		}
+		tabs[i].Panes = append(tabs[i].Panes, livePane{Session: s.Name, Label: label})
+	}
+	return tabs
 }
 
 func savedPeers(st SavedState) []bus.Peer {
@@ -178,7 +225,7 @@ func shuttingDown() bool {
 	return false
 }
 
-func stateUnitText(exe string) string {
+func stateUnitText(exe, path string) string {
 	return fmt.Sprintf(`[Unit]
 Description=hive: restore and record tmux sessions, serve the web UI
 
@@ -187,25 +234,37 @@ ExecStart="%s" state watch
 Restart=on-failure
 KillMode=process
 Environment=LANG=C.UTF-8
-Environment=PATH=%%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment="PATH=%s"
 
 [Install]
 WantedBy=default.target
-`, exe)
+`, exe, strings.ReplaceAll(path, "%", "%%"))
 }
 
 func stateUnitPath(home string) string {
 	return filepath.Join(home, ".config", "systemd", "user", stateUnit)
 }
 
-// restartStateUnit moves an installed service onto the current build and
-// reports whether it is running, and so owns the web port.
-func restartStateUnit(home string) bool {
+// restartStateUnit moves an installed, running service onto the current build.
+func restartStateUnit(home string) {
 	if _, err := os.Stat(stateUnitPath(home)); err != nil {
-		return false
+		return
 	}
 	_ = exec.Command("systemctl", "--user", "try-restart", stateUnit).Run()
-	return exec.Command("systemctl", "--user", "is-active", "--quiet", stateUnit).Run() == nil
+}
+
+// waitForStateUnit gives an installed service time to release the port.
+func waitForStateUnit(home string, port int) {
+	if _, err := os.Stat(stateUnitPath(home)); err != nil {
+		return
+	}
+	for range 15 {
+		if ln, err := net.Listen("tcp", fmt.Sprintf("0.0.0.0:%d", port)); err == nil {
+			_ = ln.Close()
+			return
+		}
+		time.Sleep(2 * time.Second)
+	}
 }
 
 func installStateUnit(home string) error {
@@ -217,7 +276,7 @@ func installStateUnit(home string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	if err := os.WriteFile(path, []byte(stateUnitText(exe)), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte(stateUnitText(exe, os.Getenv("PATH"))), 0o644); err != nil {
 		return err
 	}
 	for _, args := range [][]string{{"daemon-reload"}, {"enable", stateUnit}, {"restart", stateUnit}} {

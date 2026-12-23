@@ -40,6 +40,31 @@ func TestBuildStateRecordsEverySession(t *testing.T) {
 	}
 }
 
+func TestSavedTabsGroupWorktreesUnderTheirRepo(t *testing.T) {
+	repos := []Repo{
+		{DirName: "app.io", Path: "/r/app", Short: "app"},
+		{DirName: "app.io-wt-x", Path: "/r/app/x", IsWorktree: true, Parent: "app.io", WorktreeBranch: "x"},
+	}
+	st := SavedState{Sessions: []SavedSession{
+		{Name: TmuxSessionName("app.io", false)},
+		{Name: TmuxSessionName("app.io-wt-x", false) + "+2"},
+		{Name: "syncthing"},
+	}}
+
+	tabs := savedTabs(st, repos)
+
+	if len(tabs) != 1 || tabs[0].ID != "app.io" || len(tabs[0].Panes) != 2 || tabs[0].Panes[1].Label != "wt:x" {
+		t.Errorf("tabs = %+v", tabs)
+	}
+}
+
+func TestParsePanesKeepsALastPaneWithNoStartCommand(t *testing.T) {
+	panes := parsePanes("1\ta\t%0\t/r\tbash\t\"sleep 1\"\n1\tb\t%1\t/r\tclaude\t\n")
+	if len(panes) != 2 || panes[1].session != "b" || panes[0].start != "sleep 1" {
+		t.Errorf("panes = %+v", panes)
+	}
+}
+
 func TestRecordDoesNotLoseSessions(t *testing.T) {
 	s := newStateStore(t.TempDir())
 	good := SavedState{Boot: "a", Server: "1", Sessions: []SavedSession{{Name: "hive-a"}, {Name: "hive-b"}}}
