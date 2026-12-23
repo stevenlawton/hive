@@ -25,6 +25,8 @@ type claudeSessionMeta struct {
 	CWD       string `json:"cwd"`
 	Kind      string `json:"kind"`   // "interactive" for human-driven sessions
 	Status    string `json:"status"` // "busy", "idle", "" (missing for non-interactive)
+
+	WaitingFor string `json:"waitingFor"`
 }
 
 // sessionStaleness is the cutoff for treating a session as currently active.

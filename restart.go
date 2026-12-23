@@ -42,6 +42,9 @@ func restartClaude(session, sessionDir, projectDir string) error {
 	if meta.Status == "busy" {
 		return fmt.Errorf("claude is busy, try again when the turn ends")
 	}
+	if meta.WaitingFor != "" {
+		return fmt.Errorf("claude is waiting on a %s, answer it first", meta.WaitingFor)
+	}
 	cmdline, err := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", meta.PID))
 	if err != nil {
 		return err

@@ -2128,7 +2128,7 @@ func (m model) renderWorkspaceStatusBar() string {
 		if splitCount > 1 {
 			keys = append(keys, "o:orient", "s:resize")
 		}
-		keys = append(keys, "f:fullscreen", "t:drawer", "c:canned", "u:future", "r:refresh", "z:save")
+		keys = append(keys, "f:fullscreen", "t:drawer", "c:canned", "u:restart", "r:refresh", "z:save")
 		status = wrapKeyHints(keys, m.width)
 	} else {
 		// Stage 1: normal — show hint to start chord
