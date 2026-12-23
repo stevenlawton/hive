@@ -33,52 +33,64 @@ function px(parent,fill,...rects){
   }
 }
 
-const shirts=["#3f7fd0","#c9542f","#3c9a63","#8a5cc2","#c79a2b","#2f9ca6","#c2507f","#6b7a8f"];
-const hairs=["#2b1d14","#6a3f1f","#c98a3a","#8f8f95","#a8432a","#141419"];
-const skins=["#f2c9a0","#d9a074","#a8714a","#7a4f33","#f6d8bb"];
+const scarves=["#2f74d0","#c8362f","#2f8f57","#8a4fc2","#1996a3","#d2458a","#f4f1e6","#5b6b86"];
+const coats=["#ffcf33","#f7b718","#ffdf6b","#ee9d16","#f9c74f"];
+const ink="#241a0c",wing="#dff1ff",wingEdge="#9cc4e4";
 
-const look=key=>({skin:pick(skins,key,"skin"),hair:pick(hairs,key,"hair"),shirt:pick(shirts,key,"shirt")});
+const look=key=>({coat:pick(coats,key,"coat"),scarf:pick(scarves,key,"scarf")});
 
 function walker(key){
-  const s=svg(12,20,"walker"),{skin,hair,shirt}=look(key);
-  px(s,hair,[2,0,8,3],[2,3,1,3],[9,3,1,3]);
-  px(s,skin,[3,2,6,6],[1,13,1,2],[10,13,1,2]);
-  px(s,"#222",[4,4,1,2],[7,4,1,2]);
-  px(s,shirt,[2,8,8,6],[1,8,1,5],[10,8,1,5]);
-  px(group(s,"leg"),"#3a3d4a",[3,14,2,5]);
-  px(group(s,"leg late"),"#3a3d4a",[7,14,2,5]);
+  const s=svg(20,16,"walker"),{coat,scarf}=look(key),bee=group(s,"flyer");
+  const flap=group(bee,"flap");
+  px(flap,wingEdge,[5,0,5,6],[10,2,4,4]);
+  px(flap,wing,[6,1,3,5],[11,3,2,3]);
+  px(bee,ink,[1,9,2,1],[3,6,9,8],[4,5,7,10]);
+  px(bee,coat,[5,5,2,10],[9,6,2,8]);
+  px(bee,scarf,[11,6,1,8]);
+  px(bee,coat,[12,5,6,8]);
+  px(bee,ink,[15,7,2,3],[14,3,1,2],[17,3,1,2],[13,2,1,1],[18,2,1,1],[6,15,1,1],[10,15,1,1]);
   return s;
 }
 
 function doorway(){
-  const s=svg(14,20,"door");
-  px(s,"#5b4a36",[0,0,14,20]);
-  px(s,"#2b2119",[2,2,10,18]);
-  px(s,"#9b6a3c",[2,2,3,18]);
-  px(s,"#ffd772",[3,11,1,2]);
+  const s=svg(18,20,"door");
+  px(s,"#7a4d0e",[6,1,6,1],[4,2,10,2],[2,4,14,4],[1,8,16,6],[0,14,18,6]);
+  px(s,"#f7cd5a",[6,2,6,2],[3,5,12,2],[2,9,14,2],[2,12,14,2],[1,15,16,4]);
+  px(s,"#2b1a05",[7,13,4,1],[6,14,6,6]);
   return s;
+}
+
+function cell(s){
+  px(s,"var(--cell-edge)",[10,0,12,1],[7,1,18,2],[4,3,24,2],[2,5,28,19],[4,24,24,2],[7,26,18,1],[10,27,12,1]);
+  px(s,"var(--cell)",[10,2,12,1],[7,3,18,2],[4,5,24,19],[7,24,18,1],[10,25,12,1]);
 }
 
 function sprite(key,pose,fill){
   const s=svg(32,28,"sprite"),empty=pose==="none";
-  px(s,"#4a4f63",[10,9,12,13]);
+  cell(s);
   if(!empty){
-    const {skin,hair,shirt}=look(key);
-    const person=group(s,"person"),slump=pose==="idle"?3:0;
-    px(person,shirt,[11,13+slump,10,9-slump]);
-    px(person,skin,[12,6+slump,8,7]);
-    px(person,hair,[11,4+slump,10,3],[11,7+slump,1,4],[20,7+slump,1,4]);
-    if(pose==="idle")px(person,"#222",[13,10+slump,2,1],[17,10+slump,2,1]);
-    else px(person,"#222",[13,9,2,2],[17,9,2,2]);
+    const {coat,scarf}=look(key);
+    const person=group(s,"person"),slump=pose==="idle"?3:0,y=slump;
+    const wings=group(person,"wings");
+    px(wings,wingEdge,[5,6+y*2,7,7],[4,7+y*2,1,4],[20,6+y*2,7,7],[27,7+y*2,1,4]);
+    px(wings,wing,[6,7+y*2,5,5],[21,7+y*2,5,5]);
+    px(person,ink,[10,13+y,12,9-y]);
+    px(person,coat,[11,14+y,10,2],[11,18+y,10,2]);
+    px(person,scarf,[11,12+y,10,2],[19,14+y,2,3]);
+    px(person,coat,[12,5+y,8,1],[11,6+y,10,6]);
+    px(person,"var(--antenna)",[12,2+y,2,1],[13,3+y,1,2],[18,2+y,2,1],[18,3+y,1,2]);
+    if(pose==="idle")px(person,ink,[13,9+y,2,1],[17,9+y,2,1]);
+    else px(person,ink,[13,8,2,2],[17,8,2,2]);
     if(pose==="waiting"){
-      px(person,shirt,[21,9,2,7]);
-      px(person,skin,[21,6,2,3]);
-      px(person,"#222",[14,12,4,1]);
+      px(person,ink,[21,13,2,3],[23,8,2,6]);
+      px(person,coat,[23,6,2,2]);
+      px(person,ink,[15,11,2,1]);
     }
   }
-  px(s,"#9b6a3c",[2,19,28,3]);
-  px(s,"#6f4826",[3,22,26,2],[3,24,2,4],[27,24,2,4]);
-  const screen={busy:"#123524",shell:"#12243f",waiting:"#4a3208"}[pose]||"#1b1d22";
+  px(s,"#b9791c",[2,19,28,3]);
+  px(s,"#f2bd3c",[2,19,28,1]);
+  px(s,"#7a4d0e",[3,22,26,2],[3,24,2,4],[27,24,2,4]);
+  const screen={busy:"#123524",shell:"#12243f",waiting:"#4a0f1c"}[pose]||"#1b1d22";
   px(s,"#c8ccd4",[1,10,10,8],[5,18,2,1]);
   px(s,screen,[2,11,8,6]);
   if(pose==="busy"||pose==="shell"){
@@ -86,41 +98,41 @@ function sprite(key,pose,fill){
     px(code,pose==="busy"?"#6fe39a":"#8fbcff",[3,11,4,1],[3,13,6,1]);
   }
   if(!empty){
-    const {skin,shirt}=look(key);
     px(s,"#d5d8df",[12,20,8,1]);
     if(pose!=="idle"){
       const hands=group(s,"hands");
-      px(group(hands,"tap"),shirt,[11,17,2,2]);
-      px(group(hands,"tap late"),shirt,[19,17,2,2]);
-      px(hands,skin,[12,19,2,1]);
-      if(pose!=="waiting")px(hands,skin,[18,19,2,1]);
+      px(group(hands,"tap"),ink,[11,17,2,3]);
+      px(group(hands,"tap late"),ink,[19,17,2,3]);
     }
   }
   if(pose==="shell")px(s,"#e8e4da",[23,16,3,3],[26,17,1,1]);
   if(pose==="waiting"){
     const alert=group(s,"alert");
-    px(alert,"#f0ad4e",[25,0,6,9]);
-    px(alert,"#2b1d00",[27,1,2,4],[27,6,2,2]);
+    px(alert,"#e0294a",[25,0,7,10]);
+    px(alert,"#fff",[27,1,3,5],[27,7,3,2]);
   }
   if(pose==="idle"){
     const zed=group(s,"zed");
-    px(zed,"#8a8fa3",[23,3,5,1],[26,4,1,1],[25,5,1,1],[24,6,1,1],[23,7,5,1]);
+    px(zed,"var(--idle)",[23,3,5,1],[26,4,1,1],[25,5,1,1],[24,6,1,1],[23,7,5,1]);
   }
   if(pose==="other"||pose==="stuck"){
     const mark=group(s,"alert");
-    px(mark,"#f0ad4e",[25,1,5,1],[29,2,1,2],[27,4,2,2],[27,7,2,2]);
+    px(mark,"#e0294a",[25,1,5,1],[29,2,1,2],[27,4,2,2],[27,7,2,2]);
   }
   if(fill!=null){
-    px(s,"#7d828f",[26,12,5,7]);
-    px(s,"#24262d",[27,13,3,5]);
-    const h=Math.max(1,Math.round(Math.min(100,fill)/20));
-    px(s,fill>80?"#e5644e":"#e8e4da",[27,18-h,3,h]);
+    const full=fill>80,h=honeyLevel(fill);
+    px(s,full?"#e0294a":"#7a4d0e",[26,11,5,2]);
+    px(s,"#cfe3ee",[25,13,7,7]);
+    px(s,"#fff8e2",[26,13,5,6]);
+    px(s,full?"#c2341f":"#e89b0c",[26,19-h,5,h]);
   }
   return s;
 }
 
+const honeyLevel=fill=>Math.max(1,Math.round(Math.min(100,fill)/100*6));
+
 function draw(desk,key,pose,fill){
-  const sig=pose+"/"+(fill==null?"":Math.round(fill/20));
+  const sig=pose+"/"+(fill==null?"":honeyLevel(fill)+"/"+(fill>80));
   if(desk.dataset.sig===sig)return;
   desk.dataset.sig=sig;
   desk.querySelector(".sprite").replaceWith(sprite(key,pose,fill));
@@ -187,10 +199,11 @@ const calm=matchMedia("(prefers-reduced-motion:reduce)");
 const walks=new WeakMap();
 const spot=(room,n)=>{
   const r=room.getBoundingClientRect(),b=n.getBoundingClientRect();
-  return {x:b.left-r.left+b.width/2-18,y:b.top-r.top+b.height/2-30};
+  return {x:b.left-r.left+b.width/2-22,y:b.top-r.top+b.height/2-18};
 };
 function walk(room,key,from,to,done){
   const w=walker(key);
+  w.classList.toggle("left",to.x<from.x);
   room.querySelector(".walkers").append(w);
   const at=p=>({transform:"translate("+p.x+"px,"+p.y+"px)"});
   const duration=Math.min(1800,Math.max(700,Math.hypot(to.x-from.x,to.y-from.y)*4));
@@ -314,7 +327,7 @@ function renderSheet(){
   }
   const pane=tabs.flatMap(t=>t.panes).find(p=>p.session===selected.session);
   const sub=pane&&selected.sub&&(pane.subagents||[]).find(s=>s.id===selected.sub);
-  const body=!pane||selected.sub&&!sub?el("div","empty","This one has left the office."):sub?subDetail(sub):paneDetail(pane);
+  const body=!pane||selected.sub&&!sub?el("div","empty","This one has flown the hive."):sub?subDetail(sub):paneDetail(pane);
   const box=$("sheet").querySelector("section"),top=box.scrollTop;
   $("detail").replaceChildren(body);
   box.scrollTop=top;
