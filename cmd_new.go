@@ -39,27 +39,13 @@ func runNewCmd(args []string) int {
 }
 
 func newSession(cfg *Config, dir string, out io.Writer) error {
-	var repos []Repo
-	for _, r := range DiscoverRepos(cfg) {
-		if r.IsCollection {
-			continue
-		}
-		repos = append(repos, r)
-		repos = append(repos, DiscoverWorktrees(r)...)
-	}
+	repos := listedRepos(cfg)
 	repo, ok := repoForDir(repos, dir)
 	if !ok {
 		return fmt.Errorf("%s is not in a repo that hive lists", dir)
 	}
 
-	if repo.IsWorktree {
-		for _, r := range repos {
-			if r.DirName == repo.Parent {
-				repo = r
-				break
-			}
-		}
-	}
+	repo = parentRepo(repos, repo)
 
 	claudeArgs := ""
 	if repo.Yolo {

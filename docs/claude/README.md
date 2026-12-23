@@ -19,6 +19,7 @@ docs/claude/commands/*.md             -> ~/.claude/commands/*.md
 docs/claude/skills/claude-audit       -> ~/.claude/skills/claude-audit
 docs/claude/skills/fresh              -> ~/.claude/skills/fresh
 docs/claude/skills/reel-research      -> ~/.claude/skills/reel-research
+docs/claude/skills/resurrect          -> ~/.claude/skills/resurrect
 docs/claude/templates/plan-artifact.md -> ~/.claude/docs/templates/plan-artifact.md
 ```
 
@@ -46,7 +47,7 @@ Verify them at any time:
 ```bash
 for f in ~/.claude/agents/{planner,builder,implementer,test-writer,plan-critic,context-loader,review-router,go-reviewer,php-reviewer}.md \
          ~/.claude/commands/{refine,build,backlog-loop,ship,next,pickup,todo}.md \
-         ~/.claude/skills/{claude-audit,fresh}/SKILL.md \
+         ~/.claude/skills/{claude-audit,fresh,resurrect}/SKILL.md \
          ~/.claude/docs/templates/plan-artifact.md; do
   [ -s "$f" ] || echo "BROKEN: $f"
 done
