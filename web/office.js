@@ -37,11 +37,33 @@ const shirts=["#3f7fd0","#c9542f","#3c9a63","#8a5cc2","#c79a2b","#2f9ca6","#c250
 const hairs=["#2b1d14","#6a3f1f","#c98a3a","#8f8f95","#a8432a","#141419"];
 const skins=["#f2c9a0","#d9a074","#a8714a","#7a4f33","#f6d8bb"];
 
+const look=key=>({skin:pick(skins,key,"skin"),hair:pick(hairs,key,"hair"),shirt:pick(shirts,key,"shirt")});
+
+function walker(key){
+  const s=svg(12,20,"walker"),{skin,hair,shirt}=look(key);
+  px(s,hair,[2,0,8,3],[2,3,1,3],[9,3,1,3]);
+  px(s,skin,[3,2,6,6],[1,13,1,2],[10,13,1,2]);
+  px(s,"#222",[4,4,1,2],[7,4,1,2]);
+  px(s,shirt,[2,8,8,6],[1,8,1,5],[10,8,1,5]);
+  px(group(s,"leg"),"#3a3d4a",[3,14,2,5]);
+  px(group(s,"leg late"),"#3a3d4a",[7,14,2,5]);
+  return s;
+}
+
+function doorway(){
+  const s=svg(14,20,"door");
+  px(s,"#5b4a36",[0,0,14,20]);
+  px(s,"#2b2119",[2,2,10,18]);
+  px(s,"#9b6a3c",[2,2,3,18]);
+  px(s,"#ffd772",[3,11,1,2]);
+  return s;
+}
+
 function sprite(key,pose,fill){
   const s=svg(32,28,"sprite"),empty=pose==="none";
   px(s,"#4a4f63",[10,9,12,13]);
   if(!empty){
-    const skin=pick(skins,key,"skin"),hair=pick(hairs,key,"hair"),shirt=pick(shirts,key,"shirt");
+    const {skin,hair,shirt}=look(key);
     const person=group(s,"person"),slump=pose==="idle"?3:0;
     px(person,shirt,[11,13+slump,10,9-slump]);
     px(person,skin,[12,6+slump,8,7]);
@@ -64,13 +86,14 @@ function sprite(key,pose,fill){
     px(code,pose==="busy"?"#6fe39a":"#8fbcff",[3,11,4,1],[3,13,6,1]);
   }
   if(!empty){
-    const skin=pick(skins,key,"skin"),shirt=pick(shirts,key,"shirt");
+    const {skin,shirt}=look(key);
     px(s,"#d5d8df",[12,20,8,1]);
     if(pose!=="idle"){
-      px(group(s,"tap"),shirt,[11,17,2,2]);
-      px(group(s,"tap late"),shirt,[19,17,2,2]);
-      px(s,skin,[12,19,2,1]);
-      if(pose!=="waiting")px(s,skin,[18,19,2,1]);
+      const hands=group(s,"hands");
+      px(group(hands,"tap"),shirt,[11,17,2,2]);
+      px(group(hands,"tap late"),shirt,[19,17,2,2]);
+      px(hands,skin,[12,19,2,1]);
+      if(pose!=="waiting")px(hands,skin,[18,19,2,1]);
     }
   }
   if(pose==="shell")px(s,"#e8e4da",[23,16,3,3],[26,17,1,1]);
@@ -103,8 +126,8 @@ function draw(desk,key,pose,fill){
   desk.querySelector(".sprite").replaceWith(sprite(key,pose,fill));
 }
 
-function sync(parent,items,keyOf,make,update,animate){
-  const old=new Map([...parent.children].filter(n=>!n.classList.contains("leaving")).map(n=>[n.dataset.key,n]));
+function sync(parent,items,keyOf,make,update,moves){
+  const old=new Map([...parent.children].map(n=>[n.dataset.key,n]));
   const nodes=items.map(item=>{
     const key=keyOf(item);
     let n=old.get(key);
@@ -112,20 +135,17 @@ function sync(parent,items,keyOf,make,update,animate){
     if(!n){
       n=make(item);
       n.dataset.key=key;
-      if(animate&&parent.isConnected)n.classList.add("arriving");
-      n.addEventListener("animationend",e=>{if(e.target===n)n.classList.remove("arriving")});
+      moves?.arrive(n);
     }
     update(n,item);
     return n;
   });
   old.forEach(n=>{
-    if(!animate)return n.remove();
-    n.classList.add("leaving");
-    setTimeout(()=>n.remove(),700);
+    moves?.depart(n);
+    n.remove();
   });
   let at=parent.firstChild;
   for(const n of nodes){
-    while(at&&at.classList.contains("leaving"))at=at.nextSibling;
     if(n===at)at=at.nextSibling;
     else parent.insertBefore(n,at);
   }
@@ -134,18 +154,18 @@ function sync(parent,items,keyOf,make,update,animate){
 function desk(cls,onClick){
   const n=el("button","desk "+cls);
   n.type="button";
-  const plate=el("span","plate");
-  plate.append(el("b"),el("span","state"));
-  const bubble=el("span","bubble");
+  const bubble=el("span","bubble"),plate=el("span","plate");
   bubble.append(el("span"));
+  plate.append(el("b"),el("span","state"),el("span","about"));
   n.append(bubble,svg(32,28,"sprite"),plate);
   n.onclick=onClick;
   return n;
 }
-function label(n,bubble,name,state){
+function label(n,bubble,name,state,about){
   put(n.querySelector(".bubble span"),bubble);
   put(n.querySelector(".plate b"),name);
   put(n.querySelector(".state"),state);
+  put(n.querySelector(".about"),about);
 }
 
 function updateLead(n,p){
@@ -153,13 +173,33 @@ function updateLead(n,p){
   classes(n,{busy:state==="busy",waiting:state==="waiting",shell:state==="shell",idle:state==="idle",none:state==="none",other:state==="other"});
   draw(n,p.session,state,a&&a.ctxPct?a.ctxPct:null);
   const bubble=!a?"":state==="waiting"?a.waitingFor||"Waiting for you":state==="idle"?"":a.doing||"";
-  label(n,bubble,p.label+(p.folded?" (folded)":""),wordFor(a));
+  const since=a&&state!=="busy"?" "+ago(a.since):"";
+  label(n,bubble,p.label+(p.folded?" (folded)":""),a?wordFor(a)+since:wordFor(a),a&&a.title||"");
 }
 function updateSub(n,s){
   const quiet=isQuiet(s);
   classes(n,{busy:!quiet,stuck:quiet});
   draw(n,s.id,quiet?"stuck":"busy",null);
-  label(n,quiet?"Quiet "+ago(s.lastActive):(s.doing||"").split(":")[0],s.type,s.description.length>24?s.description.slice(0,23)+"…":s.description);
+  label(n,quiet?"Quiet "+ago(s.lastActive):(s.doing||"").split(":")[0],s.type,"",s.description);
+}
+
+const calm=matchMedia("(prefers-reduced-motion:reduce)");
+const walks=new WeakMap();
+const spot=(room,n)=>{
+  const r=room.getBoundingClientRect(),b=n.getBoundingClientRect();
+  return {x:b.left-r.left+b.width/2-18,y:b.top-r.top+b.height/2-30};
+};
+function walk(room,key,from,to,done){
+  const w=walker(key);
+  room.querySelector(".walkers").append(w);
+  const at=p=>({transform:"translate("+p.x+"px,"+p.y+"px)"});
+  const duration=Math.min(1800,Math.max(700,Math.hypot(to.x-from.x,to.y-from.y)*4));
+  const move=w.animate([at(from),at(to)],{duration,fill:"both",easing:"linear"});
+  move.onfinish=move.oncancel=()=>{
+    w.remove();
+    done?.();
+  };
+  return move;
 }
 
 function makeBay(p){
@@ -170,46 +210,75 @@ function makeBay(p){
   n.append(lead,el("div","subs"),done);
   return n;
 }
-function updateBay(n,p,animate){
+function updateBay(n,p,moves){
   const [lead,subs,done]=n.children,all=p.subagents||[];
   updateLead(lead,p);
-  const running=all.filter(s=>s.running).length;
-  n.style.flexGrow=1+running;
-  n.classList.toggle("crowded",running>1);
-  sync(subs,all.filter(s=>s.running).sort((x,y)=>x.id.localeCompare(y.id)),s=>s.id,
-    s=>desk("sub",()=>show({session:p.session,sub:s.id})),updateSub,animate);
-  const finished=all.filter(s=>!s.running).length;
+  const running=all.filter(s=>s.running).sort((x,y)=>x.id.localeCompare(y.id));
+  n.style.flexGrow=1+running.length;
+  n.classList.toggle("crowded",running.length>1);
+  sync(subs,running,s=>s.id,s=>desk("sub",()=>show({session:p.session,sub:s.id})),updateSub,moves);
+  const finished=all.length-running.length;
   done.hidden=!finished;
   put(done,"✓ "+finished+" finished");
 }
 
-function scenery(){
-  const s=svg(22,15);
-  px(s,"#5b4a36",[0,0,13,15]);
-  px(s,"var(--sky)",[1,1,11,13]);
-  px(s,"#3c4356",[2,8,2,6],[5,5,3,9],[9,9,2,5]);
-  px(s,"#ffd772",[6,7,1,1],[6,10,1,1],[10,11,1,1],[2,10,1,1]);
-  px(s,"#5b4a36",[6,1,1,4],[15,3,7,9],[16,2,5,11]);
-  px(s,"#f4f1ea",[16,3,5,9]);
-  px(s,"#222",[18,5,1,3],[19,7,1,1]);
-  return s;
-}
 function makeRoom(){
-  const n=el("section","room"),wall=el("div","wall");
-  wall.append(el("h2"),el("small"),scenery());
-  n.append(wall,el("div","bays"));
+  const n=el("section","room"),wall=el("div","wall"),board=el("button","board");
+  board.type="button";
+  board.onclick=()=>show({board:n.dataset.key});
+  wall.append(doorway(),el("h2"),el("small"),board);
+  n.append(wall,el("div","bays"),el("div","walkers"));
   return n;
 }
-function updateRoom(n,t,animate){
-  const [wall,bays]=n.children;
+function updateBoard(board,data){
+  board.hidden=!data;
+  if(!data)return;
+  const shown=data.tasks.slice(0,2);
+  const sig=JSON.stringify([data.open,shown]);
+  if(board.dataset.sig===sig)return;
+  board.dataset.sig=sig;
+  board.replaceChildren(el("b",null,plural(data.open,"open task")),...shown.map(t=>el("span",t.claimed?"claimed":null,(t.claimed?"▶ ":"• ")+t.subject)));
+}
+function updateRoom(n,t,walking){
+  const [wall,bays]=n.children,[,name,count,board]=wall.children;
   const running=t.panes.reduce((sum,p)=>sum+(p.subagents||[]).filter(s=>s.running).length,0);
-  const busiest=t.panes.some(p=>(p.subagents||[]).some(s=>s.running));
-  n.style.setProperty("--desks",busiest?5:Math.max(2,Math.min(t.panes.length,5)));
-  put(wall.children[0],t.id);
-  put(wall.children[1],[plural(t.panes.length,"pane"),running&&plural(running,"subagent"),t.active&&"on screen"].filter(Boolean).join(" · "));
-  sync(bays,t.panes,p=>p.session,makeBay,(bay,p)=>updateBay(bay,p,animate),animate);
+  const waiting=t.panes.some(p=>stateOf(p.agent)==="waiting");
+  n.style.setProperty("--desks",running?5:Math.max(2,Math.min(t.panes.length,5)));
+  n.classList.toggle("quiet",t.panes.length===1&&!running&&!waiting);
+  put(name,t.id);
+  put(count,[plural(t.panes.length,"pane"),running&&plural(running,"subagent"),t.active&&"on screen"].filter(Boolean).join(" · "));
+  updateBoard(board,t.board);
+  const arrived=[],left=[];
+  const moves=walking?{
+    arrive:d=>{if(d.classList.contains("sub"))arrived.push(d)},
+    depart:d=>{
+      if(!d.classList.contains("sub"))return;
+      walks.get(d)?.cancel();
+      left.push({key:d.dataset.key,from:spot(n,d)});
+    },
+  }:null;
+  sync(bays,t.panes,p=>p.session,makeBay,(bay,p)=>updateBay(bay,p,moves),moves);
+  return ()=>{
+    const door=spot(n,wall.firstChild);
+    left.forEach(d=>walk(n,d.key,d.from,door));
+    arrived.forEach(d=>{
+      d.classList.add("away");
+      walks.set(d,walk(n,d.dataset.key,door,spot(n,d),()=>d.classList.remove("away")));
+    });
+  };
 }
 
+function boardDetail(t){
+  const n=el("div");
+  n.append(el("div","title",t.id+": "+plural(t.board.open,"open task")));
+  t.board.tasks.forEach(task=>n.append(el("div","card"+(task.claimed?" claimed":""),(task.claimed?"▶ In progress: ":"")+task.subject)));
+  const more=t.board.open-t.board.tasks.length,link=el("a",null,more>0?"and "+more+" more in the backlog":"Open the backlog");
+  link.href="/";
+  const last=el("div","meta");
+  last.append(link);
+  n.append(last);
+  return n;
+}
 function paneDetail(p){
   const a=p.agent,n=el("div"),row=el("div","row");
   row.append(el("span","label",p.label+(p.folded?" (folded)":"")),el("span","badge "+stateOf(a),wordFor(a)));
@@ -238,6 +307,11 @@ let tabs=[],selected=null;
 function renderSheet(){
   $("sheet").hidden=!selected;
   if(!selected)return;
+  if(selected.board){
+    const t=tabs.find(t=>t.id===selected.board);
+    $("detail").replaceChildren(t&&t.board?boardDetail(t):el("div","empty","Nothing open here now."));
+    return;
+  }
   const pane=tabs.flatMap(t=>t.panes).find(p=>p.session===selected.session);
   const sub=pane&&selected.sub&&(pane.subagents||[]).find(s=>s.id===selected.sub);
   const body=!pane||selected.sub&&!sub?el("div","empty","This one has left the office."):sub?subDetail(sub):paneDetail(pane);
@@ -263,20 +337,20 @@ function renderNeeds(){
   },(n,{tab,p})=>{
     put(n.children[0],tab+" · "+p.label+" needs you");
     put(n.children[1],p.agent.waitingFor?": "+p.agent.waitingFor:"");
-  },false);
+  });
   document.title=(waiting.length?"("+waiting.length+") ":"")+"Hive Office";
 }
 
 let drawn=false;
 function render(data){
   tabs=data.tabs;
-  const hour=new Date().getHours();
-  document.documentElement.style.setProperty("--sky",hour>=7&&hour<18?"#9fd0f5":"#1b2450");
   renderNeeds();
   const office=$("office");
   office.querySelector(":scope>.empty")?.remove();
-  sync(office,tabs,t=>t.id,makeRoom,(room,t)=>updateRoom(room,t,drawn),false);
+  const walking=drawn&&!document.hidden&&!calm.matches,after=[];
+  sync(office,tabs,t=>t.id,makeRoom,(room,t)=>after.push(updateRoom(room,t,walking)));
   if(!tabs.length)office.append(el("div","empty","No tabs open in hive."));
+  after.forEach(start=>start());
   drawn=true;
   renderSheet();
 }
@@ -298,5 +372,9 @@ async function tick(){
   }
   if(!document.hidden)timer=setTimeout(tick,3000);
 }
-document.addEventListener("visibilitychange",()=>{if(!document.hidden)tick()});
+document.addEventListener("visibilitychange",()=>{
+  if(document.hidden)return;
+  drawn=false;
+  tick();
+});
 tick();
