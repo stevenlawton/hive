@@ -142,12 +142,10 @@ func describeClaude(meta claudeSessionMeta, projectDir string, now time.Time) (*
 	agent.Doing, agent.Said, _ = lastActivity(transcripts[0])
 
 	dir := filepath.Join(strings.TrimSuffix(transcripts[0], ".jsonl"), "subagents")
-	return agent, listSubagents(dir, time.UnixMilli(meta.StartedAt), now)
+	return agent, currentSubagents(dir, time.UnixMilli(meta.StartedAt), now)
 }
 
-// listSubagents reports the unfinished subagents of the claude that started at
-// since, and those that finished recently.
-func listSubagents(dir string, since, now time.Time) []liveSubagent {
+func currentSubagents(dir string, claudeStarted, now time.Time) []liveSubagent {
 	metas, _ := filepath.Glob(filepath.Join(dir, "agent-*.meta.json"))
 	nested, _ := filepath.Glob(filepath.Join(dir, "workflows", "*", "agent-*.meta.json"))
 	var out []liveSubagent
@@ -168,7 +166,7 @@ func listSubagents(dir string, since, now time.Time) []liveSubagent {
 			continue
 		}
 		active := info.ModTime()
-		running := !meta.Finished && !active.Before(since)
+		running := !meta.Finished && !active.Before(claudeStarted)
 		var doing string
 		if running {
 			var interrupted bool
@@ -199,9 +197,6 @@ func listSubagents(dir string, since, now time.Time) []liveSubagent {
 	return out
 }
 
-// lastActivity reads the end of a transcript for the latest tool call and the
-// latest thing said. Commands and tool output are left out: they can hold
-// secrets, and this is served without a login.
 func lastActivity(path string) (doing, said string, interrupted bool) {
 	f, err := os.Open(path)
 	if err != nil {

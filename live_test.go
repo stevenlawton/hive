@@ -25,7 +25,7 @@ func writeFile(t *testing.T, path, body string, modified time.Time) {
 	}
 }
 
-func TestListSubagents(t *testing.T) {
+func TestCurrentSubagents(t *testing.T) {
 	dir, now := t.TempDir(), time.Now()
 	started := now.Add(-time.Hour)
 	add := func(name string, finished bool, modified time.Time) {
@@ -43,7 +43,7 @@ func TestListSubagents(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "agent-interrupted.jsonl"),
 		`{"type":"user","message":{"content":[{"type":"text","text":"[Request interrupted by user]"}]}}`, now.Add(-time.Minute))
 
-	got := listSubagents(dir, started, now)
+	got := currentSubagents(dir, started, now)
 	if len(got) != 2 || got[0].Description != "quiet-but-running" || !got[0].Running || got[1].Description != "just-done" || got[1].Running {
 		t.Fatalf("got %+v", got)
 	}
