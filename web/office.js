@@ -386,11 +386,11 @@ function makeRoom(){
 function updateBoard(board,data){
   board.hidden=!data;
   if(!data)return;
-  const shown=data.tasks.slice(0,2);
-  const sig=JSON.stringify([data.open,shown]);
+  const shown=(data.tasks||[]).slice(0,2);
+  const sig=JSON.stringify([data.error,data.open,shown]);
   if(board.dataset.sig===sig)return;
   board.dataset.sig=sig;
-  board.replaceChildren(el("b",null,plural(data.open,"open task")),...shown.map(t=>el("span",t.claimed?"claimed":null,(t.claimed?"▶ ":"• ")+t.subject)));
+  board.replaceChildren(el("b",null,data.error||plural(data.open,"open task")),...shown.map(t=>el("span",t.claimed?"claimed":null,(t.claimed?"▶ ":"• ")+t.subject)));
 }
 function updateRoom(n,t,walking){
   const [wall,bays]=n.children,[,name,count,board]=wall.children;
@@ -422,11 +422,12 @@ function updateRoom(n,t,walking){
 }
 
 function boardDetail(t){
-  const n=el("div");
-  n.append(el("div","title",t.id+": "+plural(t.board.open,"open task")));
-  t.board.tasks.forEach(task=>n.append(el("div","card"+(task.claimed?" claimed":""),(task.claimed?"▶ In progress: ":"")+task.subject)));
-  const more=t.board.open-t.board.tasks.length,link=el("a",null,more>0?"and "+more+" more in the backlog":"Open the backlog");
-  link.href="/";
+  const n=el("div"),{error,open,url,tasks=[]}=t.board;
+  n.append(el("div","title",t.id+": "+(error||plural(open,"open task"))));
+  tasks.forEach(task=>n.append(el("div","card"+(task.claimed?" claimed":""),(task.claimed?"▶ In progress: ":"")+task.subject)));
+  if(error)return n;
+  const more=open-tasks.length,link=el("a",null,more>0?"and "+more+" more in the backlog":"Open the backlog");
+  link.href=url||"/";
   const last=el("div","meta");
   last.append(link);
   n.append(last);
