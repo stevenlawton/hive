@@ -143,6 +143,7 @@ type SocketDelivery struct {
 	// Prev returns the id of the announcement logged just before id.
 	Prev func(id string) string
 	Push func(ctx context.Context, path, content string) error
+	Send func(s Session, content string) bool
 	Seen *SeenStore
 }
 
@@ -228,9 +229,11 @@ func (d *SocketDelivery) Deliver(ctx context.Context, msg Announcement, sessions
 	content := SocketContent(msg)
 	var reached []string
 	for _, s := range d.Targets(msg, sessions) {
-		if err := push(ctx, s.SocketPath, content); err != nil {
-			fmt.Fprintf(os.Stderr, "bus socket [%s → %s]: %v\n", s.Name, msg.ID, err)
-			continue
+		if d.Send == nil || !d.Send(s, content) {
+			if err := push(ctx, s.SocketPath, content); err != nil {
+				fmt.Fprintf(os.Stderr, "bus socket [%s → %s]: %v\n", s.Name, msg.ID, err)
+				continue
+			}
 		}
 		reached = append(reached, s.Name)
 		if d.Seen != nil && d.Prev != nil && d.Seen.Get(s.SeenKey()) == d.Prev(msg.ID) {

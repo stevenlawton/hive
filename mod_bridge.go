@@ -20,6 +20,7 @@ type modState struct {
 type modMessage struct {
 	ID   string `json:"id"`
 	Text string `json:"text"`
+	Join bool   `json:"join,omitempty"`
 }
 
 func modDir() string {
@@ -43,11 +44,7 @@ var paneClaudeSession = func(session string) (string, bool) {
 	return meta.SessionID, ok && meta.SessionID != ""
 }
 
-func liveModState(session string, now time.Time) (modState, bool) {
-	id, ok := paneClaudeSession(session)
-	if !ok {
-		return modState{}, false
-	}
+func readModState(id string, now time.Time) (modState, bool) {
 	data, err := os.ReadFile(filepath.Join(modDir(), id+".state.json"))
 	if err != nil {
 		return modState{}, false
@@ -57,6 +54,14 @@ func liveModState(session string, now time.Time) (modState, bool) {
 		return modState{}, false
 	}
 	return state, now.Sub(time.UnixMilli(state.At)) < modBeatStale
+}
+
+func liveModState(session string, now time.Time) (modState, bool) {
+	id, ok := paneClaudeSession(session)
+	if !ok {
+		return modState{}, false
+	}
+	return readModState(id, now)
 }
 
 func modResetAt(session string, now time.Time) (int64, bool) {
@@ -72,11 +77,17 @@ func modResetAt(session string, now time.Time) (int64, bool) {
 }
 
 func modSend(session, text string, now time.Time) bool {
-	state, ok := liveModState(session, now)
+	id, ok := paneClaudeSession(session)
+	return ok && modDeliver(id, modMessage{Text: text}, now)
+}
+
+func modDeliver(id string, message modMessage, now time.Time) bool {
+	state, ok := readModState(id, now)
 	if !ok {
 		return false
 	}
-	data, err := json.Marshal(modMessage{ID: strconv.FormatInt(now.UnixNano(), 36), Text: text})
+	message.ID = strconv.FormatInt(now.UnixNano(), 36)
+	data, err := json.Marshal(message)
 	if err != nil {
 		return false
 	}

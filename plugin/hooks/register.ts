@@ -27,11 +27,11 @@ async function publish($: EngineInterface, link: Link) {
 async function tick($: EngineInterface, link: Link) {
   const outbox = `${link.dir}/${link.session}.outbox.json`
   if (await $.fs.exists(outbox)) {
-    const message = JSON.parse(await $.fs.read(outbox)) as { id: string; text: string }
+    const message = JSON.parse(await $.fs.read(outbox)) as { id: string; text: string; join?: boolean }
     await $.fs.remove(outbox)
     link.delivered = message.id
     await publish($, link)
-    await $.prompt.submit({ text: message.text })
+    void $.prompt.submit({ text: message.text, ...(message.join && { wait: false }) })
   } else if ((await $.clock.now()) - link.beatAt >= BEAT_MS) {
     await publish($, link)
   }
