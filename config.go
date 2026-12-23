@@ -69,6 +69,7 @@ type Config struct {
 	// are pushed into directly, by session name, tmux session or sender id.
 	// "*" means all. Empty leaves delivery to the inbox hooks.
 	BusSocketTargets []string                   `yaml:"bus_socket_targets,omitempty"`
+	RestoreSkip      []string                   `yaml:"restore_skip,omitempty"`
 	ScratchDir       string                     `yaml:"scratch_dir"`
 	DefaultAction    string                     `yaml:"default_action"`
 	Notifications    NotificationConfig         `yaml:"notifications"`
@@ -171,6 +172,10 @@ func decodeConfigNode(root *yaml.Node, cfg *Config) ([]wsEntry, error) {
 		case "bus_socket_targets":
 			if err := val.Decode(&cfg.BusSocketTargets); err != nil {
 				return nil, fmt.Errorf("bus_socket_targets: %w", err)
+			}
+		case "restore_skip":
+			if err := val.Decode(&cfg.RestoreSkip); err != nil {
+				return nil, fmt.Errorf("restore_skip: %w", err)
 			}
 		case "scratch_dir":
 			cfg.ScratchDir = val.Value

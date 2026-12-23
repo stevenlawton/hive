@@ -324,6 +324,13 @@ func bootID() string {
 	return strings.TrimSpace(string(b))
 }
 
+func withoutSkipped(cfg *Config, st SavedState) SavedState {
+	st.Sessions = slices.DeleteFunc(slices.Clone(st.Sessions), func(s SavedSession) bool {
+		return slices.Contains(cfg.RestoreSkip, s.Name)
+	})
+	return st
+}
+
 func collectState(store *StateStore) (SavedState, error) {
 	panes, err := tmuxPanes()
 	if err != nil {
@@ -338,6 +345,7 @@ func collectState(store *StateStore) (SavedState, error) {
 func restoreSessions(cfg *Config, st SavedState, out io.Writer) int {
 	running := resumer{sessionDir: sessionsDir(), procDir: "/proc"}.running
 	restored := 0
+	st = withoutSkipped(cfg, st)
 	for _, s := range append(slices.Clone(st.Sessions), nameIdleOutside(cfg, st)...) {
 		if s.Name == "" || TmuxHasSession(s.Name) {
 			continue
