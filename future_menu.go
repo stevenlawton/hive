@@ -444,7 +444,9 @@ func (m *model) runFutureQueues(now time.Time) tea.Cmd {
 			if i > 0 {
 				time.Sleep(futureSendSpacing)
 			}
-			sendCannedOps(s.session, cannedSendPlan(false, s.text))
+			if !modSend(s.session, s.text, time.Now()) {
+				sendCannedOps(s.session, cannedSendPlan(false, s.text))
+			}
 		}
 		return nil
 	}
@@ -487,6 +489,9 @@ func (m model) resumedSessions(generating map[string]bool, now time.Time) map[st
 // and the fleet has no clock — so the pane's own limit banner is read as a
 // fallback.
 func (m model) resetClock(session string, now time.Time) (int64, futureResetSource) {
+	if at, ok := modResetAt(session, now); ok {
+		return at, futureResetFromMod
+	}
 	if at, ok := fleetResetAt(m.snapshots(now), now); ok {
 		return at, futureResetFromFleet
 	}

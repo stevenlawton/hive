@@ -1,0 +1,1 @@
+{ "name": "hive", "version": "0.1.0", "description": "Reports a session's state to hive and delivers hive's prompts into it" }

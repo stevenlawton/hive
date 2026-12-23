@@ -115,6 +115,7 @@ type futureResetSource int
 const (
 	futureResetNone futureResetSource = iota
 	futureResetFromFleet
+	futureResetFromMod
 	futureResetFromBanner
 )
 
