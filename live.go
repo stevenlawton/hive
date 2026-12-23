@@ -15,9 +15,21 @@ import (
 )
 
 type liveTab struct {
-	ID     string     `json:"id"`
-	Active bool       `json:"active"`
-	Panes  []livePane `json:"panes"`
+	ID       string     `json:"id"`
+	Active   bool       `json:"active"`
+	Panes    []livePane `json:"panes"`
+	Board    *liveBoard `json:"board,omitempty"`
+	repoPath string
+}
+
+type liveBoard struct {
+	Open  int        `json:"open"`
+	Tasks []liveTask `json:"tasks"`
+}
+
+type liveTask struct {
+	Subject string `json:"subject"`
+	Claimed bool   `json:"claimed"`
 }
 
 type livePane struct {
@@ -56,6 +68,7 @@ const (
 	liveFinishedKeptFor  = 30 * time.Minute
 	liveSaidRunes        = 240
 	liveDescriptionRunes = 90
+	liveBoardTasks       = 12
 )
 
 var publishedTabs atomic.Pointer[[]liveTab]
@@ -64,13 +77,17 @@ func (m model) publishLiveTabs() {
 	if m.workspace == nil || m.workspace.TabBar == nil {
 		return
 	}
+	paths := map[string]string{}
+	for _, item := range m.items {
+		paths[item.repo.DirName] = item.repo.Path
+	}
 	tabs := []liveTab{}
 	for i, bar := range m.workspace.TabBar.Tabs {
 		wt := m.workspace.Tabs[bar.ID]
 		if wt == nil || wt.SplitPane == nil {
 			continue
 		}
-		tab := liveTab{ID: bar.ID, Active: i == m.workspace.TabBar.ActiveIdx}
+		tab := liveTab{ID: bar.ID, Active: i == m.workspace.TabBar.ActiveIdx, repoPath: paths[bar.ID]}
 		for _, split := range wt.SplitPane.Splits {
 			tab.Panes = append(tab.Panes, livePane{Session: split.SessionName, Label: split.Label, Folded: split.Folded})
 		}
@@ -109,9 +126,32 @@ func apiLive(w http.ResponseWriter, r *http.Request) {
 				pane.Agent.Model, pane.Agent.Verdict = s.Model, s.Verdict
 			}
 		}
+		if tab.repoPath != "" {
+			tab.Board = boardFor(loadTodos(tab.repoPath))
+		}
 		tabs[i] = tab
 	}
 	writeJSON(w, 200, map[string]any{"at": now, "tabs": tabs})
+}
+
+func boardFor(todos []Todo) *liveBoard {
+	var claimed, waiting []liveTask
+	for _, t := range todos {
+		if t.Done || t.Deferred {
+			continue
+		}
+		task := liveTask{Subject: clip(t.Subject, liveDescriptionRunes), Claimed: t.Claim != ""}
+		if task.Claimed {
+			claimed = append(claimed, task)
+		} else {
+			waiting = append(waiting, task)
+		}
+	}
+	tasks := append(claimed, waiting...)
+	if len(tasks) == 0 {
+		return nil
+	}
+	return &liveBoard{Open: len(tasks), Tasks: tasks[:min(len(tasks), liveBoardTasks)]}
 }
 
 func panePIDs() map[string]int {

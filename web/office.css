@@ -21,14 +21,29 @@ button{font:inherit;color:inherit;cursor:pointer}
 .empty{color:var(--muted);padding:24px 4px}
 
 #office{display:flex;flex-wrap:wrap;gap:14px}
-.room{flex:1 1 100%;min-width:0;border:3px solid var(--skirt);border-radius:10px;overflow:hidden;background:var(--floor)
+.room{flex:1 1 100%;min-width:0;border:3px solid var(--skirt);border-radius:10px;overflow:hidden;position:relative;background:var(--floor)
   repeating-conic-gradient(var(--seam) 0 25%,transparent 0 50%) 0 0/32px 32px}
 @media (min-width:700px){.room{flex:var(--desks) 1 calc(var(--desks) * 190px)}}
-@media (max-width:699px){.bay.crowded{flex-basis:100%}}
+@media (max-width:699px){
+  .bay.crowded{flex-basis:100%}
+  .room.quiet{flex:1 1 calc(50% - 7px)}
+  .quiet .wall{gap:6px;padding:6px 8px}
+  .quiet .wall h2{flex:1;font-size:14px;padding:1px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .quiet .wall small,.quiet .door{display:none}
+  .quiet .bays{padding:6px}
+}
 .wall{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:8px 12px;background:var(--wall);border-bottom:6px solid var(--skirt)}
 .wall h2{min-width:0;font-size:16px;margin:0;background:var(--surface);border-radius:6px;padding:1px 10px}
 .wall small{color:var(--ink);font-size:12.5px;flex:1 1 60px}
-.wall svg{width:44px;height:30px;flex:none}
+.door{width:28px;height:40px;flex:none;margin:-4px 0 -8px;shape-rendering:crispEdges}
+.board{flex:1 1 100%;min-width:0;text-align:left;background:var(--surface);border:2px solid var(--skirt);border-radius:6px;padding:4px 8px;font-size:12px;line-height:1.35}
+.board b,.board span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.claimed{color:var(--busy)}
+.walkers{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.walker{position:absolute;left:0;top:0;width:36px;height:60px;shape-rendering:crispEdges}
+.walker .leg{animation:step .3s steps(1) infinite}
+.walker .leg.late{animation-delay:.15s}
+.away,.away .tap{visibility:hidden!important}
 .bays{display:flex;flex-wrap:wrap;gap:10px 6px;padding:8px}
 .bay{flex:1 1 150px;min-width:0;display:flex;flex-direction:column;align-items:center;padding:8px 2px;
   border:2px solid var(--skirt);border-radius:10px}
@@ -51,7 +66,9 @@ button{font:inherit;color:inherit;cursor:pointer}
 .plate b{display:block;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sub .plate{width:100%;padding:1px 3px;font-size:11px}
 .sub .plate b{font-size:11px}
-.sub .plate .state{color:var(--muted);font-weight:400}
+.sub .plate .state{display:none}
+.about{color:var(--muted);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.about:empty{display:none}
 .busy .state{color:var(--busy)}.waiting .state{color:var(--wait)}.shell .state{color:var(--shell)}
 .idle .state,.none .state,.other .state{color:var(--idle)}
 .state{font-weight:700}
@@ -66,14 +83,11 @@ button{font:inherit;color:inherit;cursor:pointer}
 .waiting .person,.waiting .alert{animation:hop .8s steps(2) infinite}
 .idle .zed{animation:drift 2.4s steps(4) infinite}
 .stuck .tap{visibility:hidden}
-.arriving{animation:enter .7s steps(7)}
-.leaving{animation:leave .7s steps(7) forwards;pointer-events:none}
 @keyframes tap{50%{transform:translateY(1px)}}
 @keyframes scroll{to{transform:translateY(3px)}}
 @keyframes hop{50%{transform:translateY(-1px)}}
 @keyframes drift{50%{transform:translate(1px,-2px);opacity:.4}}
-@keyframes enter{from{transform:translateX(-60px);opacity:0}}
-@keyframes leave{to{transform:translateX(-60px);opacity:0}}
+@keyframes step{50%{transform:translateY(-2px)}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
 
 #sheet{position:fixed;inset:0;display:flex;align-items:flex-end;justify-content:center}

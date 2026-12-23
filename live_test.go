@@ -91,3 +91,18 @@ func TestLiveWithoutATUI(t *testing.T) {
 		t.Fatalf("code %d", rec.Code)
 	}
 }
+
+func TestBoardForPutsClaimedTasksFirstAndLeavesOutClosedOnes(t *testing.T) {
+	got := boardFor([]Todo{
+		{Subject: "waiting"},
+		{Subject: "finished", Done: true},
+		{Subject: "later", Deferred: true},
+		{Subject: "in hand", Claim: "someone"},
+	})
+	if got == nil || got.Open != 2 || got.Tasks[0] != (liveTask{Subject: "in hand", Claimed: true}) || got.Tasks[1].Subject != "waiting" {
+		t.Fatalf("got %+v", got)
+	}
+	if boardFor([]Todo{{Subject: "finished", Done: true}}) != nil {
+		t.Error("a repo with nothing open should have no board")
+	}
+}
