@@ -5,108 +5,97 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
-func sampleState() SavedState {
-	return SavedState{
-		SavedAt: time.Date(2026, 8, 11, 16, 20, 0, 0, time.UTC),
-		Sessions: []SavedSession{
-			{Name: "hive-he-events", Cwd: "/r/he-events", Repo: "he-events", Label: "he-events"},
-			{Name: "hive-he-events-wt-split-1", Cwd: "/r/he-events/.worktrees/split-1", Repo: "he-events", Label: "wt:split-1"},
-			{Name: "hive-workspace", Cwd: "/r/workspace", Repo: "workspace", Label: "workspace"},
-		},
+func TestBuildStateRecordsEverySession(t *testing.T) {
+	panes := []tmuxPane{
+		{server: "1", session: "__hive_control__", id: "%0"},
+		{server: "1", session: "hive-app+2", id: "%1", cwd: "/r/app", command: "claude"},
+		{server: "1", session: "hive-rc-site", id: "%2", cwd: "/r/site", command: "claude"},
+		{server: "1", session: "syncthing", id: "%3", cwd: "/r", command: "syncthing", start: "syncthing serve"},
+		{server: "1", session: "hive-starting", id: "%4", cwd: "/r/s", command: "claude"},
+		{server: "1", session: "hive-shell", id: "%5", cwd: "/r/x", command: "bash"},
+	}
+	claudes := []liveClaude{
+		{pane: "%1", entry: SavedSession{Kind: kindClaude, Cwd: "/r/app/wt", ClaudeID: "abc"}},
+		{pane: "", entry: SavedSession{Kind: kindClaude, ClaudeID: "loose"}},
+	}
+	prev := SavedState{Sessions: []SavedSession{{Name: "hive-starting", Kind: kindClaude, ClaudeID: "def"}}}
+
+	st := buildState(panes, claudes, prev)
+
+	var got []string
+	for _, s := range st.Sessions {
+		got = append(got, s.Name+" "+s.Kind+" "+s.ClaudeID)
+	}
+	want := "hive-app+2 claude abc,hive-rc-site remote ,syncthing command ,hive-starting claude def,hive-shell shell "
+	if strings.Join(got, ",") != want {
+		t.Errorf("sessions = %q", strings.Join(got, ","))
+	}
+	if st.Sessions[0].Cwd != "/r/app/wt" {
+		t.Errorf("cwd = %q", st.Sessions[0].Cwd)
+	}
+	if len(st.Outside) != 1 || st.Outside[0].ClaudeID != "loose" {
+		t.Errorf("outside = %+v", st.Outside)
 	}
 }
 
-func TestStateStoreRoundTrip(t *testing.T) {
+func TestRecordDoesNotLoseSessions(t *testing.T) {
 	s := newStateStore(t.TempDir())
-	if err := s.Save(sampleState()); err != nil {
-		t.Fatalf("Save: %v", err)
-	}
-
-	got, ok := s.Load()
-	if !ok {
-		t.Fatal("Load reported nothing to restore")
-	}
-	if len(got.Sessions) != 3 {
-		t.Fatalf("got %d sessions, want 3", len(got.Sessions))
-	}
-	if got.Sessions[1].Cwd != "/r/he-events/.worktrees/split-1" {
-		t.Errorf("cwd not preserved: %q", got.Sessions[1].Cwd)
-	}
-}
-
-func TestStateStoreMissingFile(t *testing.T) {
-	if _, ok := newStateStore(t.TempDir()).Load(); ok {
-		t.Error("empty dir should report nothing to restore")
-	}
-}
-
-func TestStateStoreCorruptFile(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "state.json"), []byte("{not json"), 0o644); err != nil {
+	good := SavedState{Boot: "a", Server: "1", Sessions: []SavedSession{{Name: "hive-a"}, {Name: "hive-b"}}}
+	if err := s.Record(good); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := newStateStore(dir).Load(); ok {
-		t.Error("corrupt state must not be offered for restore")
-	}
-}
 
-func TestStateStoreEmptySessionsIsNothingToOffer(t *testing.T) {
-	dir := t.TempDir()
-	s := newStateStore(dir)
-	if err := s.Save(SavedState{SavedAt: time.Now()}); err != nil {
+	if err := s.Record(SavedState{Boot: "b", Server: "2"}); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := s.Load(); len(st.Sessions) != 2 {
+		t.Fatalf("empty tmux after boot overwrote the record: %+v", st)
+	}
+
+	if err := s.Record(SavedState{Boot: "b", Server: "2", Sessions: []SavedSession{{Name: "hive-a"}}}); err != nil {
+		t.Fatal(err)
+	}
+	kept, err := filepath.Glob(filepath.Join(s.historyDir(), "*.json"))
+	if err != nil || len(kept) != 1 {
+		t.Fatalf("history = %v %v", kept, err)
+	}
+	prev, ok := loadStateFile(kept[0])
+	if !ok || len(prev.Sessions) != 2 {
+		t.Fatalf("previous record not kept: %+v", prev)
+	}
+
+	if err := s.Record(SavedState{Boot: "b", Server: "2"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := s.Load(); ok {
-		t.Error("a checkpoint with no sessions should not prompt")
+		t.Fatal("closing the last session was not recorded")
 	}
 }
 
-func TestStateStoreClear(t *testing.T) {
-	s := newStateStore(t.TempDir())
-	if err := s.Save(sampleState()); err != nil {
+func TestSavedClaudeCommandResumesTheConversation(t *testing.T) {
+	line := savedClaudeCommand(SavedSession{ClaudeID: "abc", PermissionMode: "auto"})
+	for _, want := range []string{"--resume 'abc'", "--permission-mode 'auto'", "--remote-control"} {
+		if !strings.Contains(line, want) {
+			t.Errorf("%q lacks %q", line, want)
+		}
+	}
+}
+
+func TestResumeDirIsTheTranscriptFolder(t *testing.T) {
+	projects := t.TempDir()
+	dir := filepath.Join(projects, projectDirName("/r/app"))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Clear(); err != nil {
-		t.Fatalf("Clear: %v", err)
+	if err := os.WriteFile(filepath.Join(dir, "abc.jsonl"), []byte("{}\n"), 0o644); err != nil {
+		t.Fatal(err)
 	}
-	if _, ok := s.Load(); ok {
-		t.Error("state should be gone after Clear")
+	if got, ok := resumeDir(projects, "abc", "/r/app/.worktrees/x", "/r/app"); !ok || got != "/r/app" {
+		t.Errorf("resumeDir = %q %v", got, ok)
 	}
-	// Clearing an absent file is not an error — restore runs it unconditionally.
-	if err := s.Clear(); err != nil {
-		t.Errorf("second Clear: %v", err)
-	}
-}
-
-func TestSavedStateSummaryGroupsByRepo(t *testing.T) {
-	got := sampleState().Summary()
-
-	if !strings.Contains(got, "he-events  (2 sessions)") {
-		t.Errorf("repo with splits should show its count:\n%s", got)
-	}
-	if strings.Contains(got, "workspace  (1 sessions)") {
-		t.Errorf("single-session repo should not be pluralised:\n%s", got)
-	}
-	if !strings.Contains(got, "Restore all 3? (y/n)") {
-		t.Errorf("summary should total the sessions, not the repos:\n%s", got)
-	}
-	if !strings.Contains(got, "11 Aug 16:20") {
-		t.Errorf("summary should say when it was saved:\n%s", got)
-	}
-}
-
-func TestStateStoreNilReceiver(t *testing.T) {
-	var s *StateStore
-	if _, ok := s.Load(); ok {
-		t.Error("nil store should report nothing")
-	}
-	if err := s.Save(sampleState()); err != nil {
-		t.Errorf("nil Save: %v", err)
-	}
-	if err := s.Clear(); err != nil {
-		t.Errorf("nil Clear: %v", err)
+	if _, ok := resumeDir(projects, "none", "/r/app"); ok {
+		t.Error("found a transcript that does not exist")
 	}
 }

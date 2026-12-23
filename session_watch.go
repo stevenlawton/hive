@@ -25,6 +25,8 @@ type claudeSessionMeta struct {
 	CWD       string `json:"cwd"`
 	Kind      string `json:"kind"`   // "interactive" for human-driven sessions
 	Status    string `json:"status"` // "busy", "idle", "" (missing for non-interactive)
+	Tmux      string `json:"tmux"`
+	ProcStart string `json:"procStart"`
 
 	WaitingFor      string `json:"waitingFor"`
 	Name            string `json:"name"`

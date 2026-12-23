@@ -102,13 +102,6 @@ func TestAdoptSessionsBindsOutsideSessionOnly(t *testing.T) {
 	}
 }
 
-func TestExtraSessionIsNotCheckpointed(t *testing.T) {
-	m := model{items: []repoItem{{repo: Repo{DirName: "app+2"}, status: statusClaude, tmuxSes: "hive-app+2", isExtraSession: true}}}
-	if st := m.captureState(); len(st.Sessions) != 0 {
-		t.Errorf("captured %v", st.Sessions)
-	}
-}
-
 func TestRepoForDirPicksTheNearestRepo(t *testing.T) {
 	root := t.TempDir()
 	wt := filepath.Join(root, "app", ".worktrees", "split-1")

@@ -60,6 +60,7 @@ class WatchService : Service() {
         poller?.shutdownNow()
         wakeLock?.release()
         alerted.keys.forEach { notifications.cancel(it, ALERT_ID) }
+        notifications.cancel(HOST_DOWN, ALERT_ID)
         super.onDestroy()
     }
 
@@ -78,6 +79,7 @@ class WatchService : Service() {
             }
             apply(JSONObject(body))
             failures = 0
+            notifications.cancel(HOST_DOWN, ALERT_ID)
             lastSeen = System.currentTimeMillis()
             notifications.notify(STATUS_ID, status("Watching hive"))
         } catch (e: Exception) {
@@ -85,7 +87,22 @@ class WatchService : Service() {
             val since = if (lastSeen == 0L) "" else
                 " since " + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(lastSeen))
             notifications.notify(STATUS_ID, status("Can't reach hive$since. You will not be alerted."))
+            if (failures == FAILURES_BEFORE_WARNING && lastSeen != 0L) alertDown(since)
         }
+    }
+
+    private fun alertDown(since: String) {
+        val address = getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE)
+            .getString(MainActivity.ADDRESS, null) ?: return
+        notifications.notify(
+            HOST_DOWN, ALERT_ID,
+            builder(NEEDS_YOU)
+                .setContentTitle(URL(address).host + " is down")
+                .setContentText("No answer from hive$since")
+                .setContentIntent(open(null))
+                .setAutoCancel(true)
+                .build()
+        )
     }
 
     private fun apply(response: JSONObject) {
@@ -147,6 +164,7 @@ class WatchService : Service() {
         private const val NEEDS_YOU = "needs_you"
         private const val STATUS_ID = 1
         private const val ALERT_ID = 2
+        private const val HOST_DOWN = "host-down"
         private const val POLL_SECONDS = 20L
         private const val FAILURES_BEFORE_WARNING = 3
     }
