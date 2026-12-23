@@ -3,121 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Hive Tabs</title>
-<style>
-:root{--ground:#faf9f7;--surface:#fff;--surface-2:#f0efec;--ink:#1a1a18;--muted:#5f5f59;--line:#d8d7d1;
-  --busy:#1f7a3f;--wait:#a15c00;--shell:#2b5fa8;--idle:#77776f}
-@media (prefers-color-scheme:dark){:root{--ground:#121211;--surface:#1a1a19;--surface-2:#232321;--ink:#edede9;--muted:#a5a59e;--line:#34342f;
-  --busy:#5ecb85;--wait:#f0ad4e;--shell:#7fb0f0;--idle:#8c8c84}}
-*{box-sizing:border-box}
-body{margin:0;background:var(--ground);color:var(--ink);font:16px/1.45 system-ui,-apple-system,sans-serif;
-  padding:12px 12px calc(32px + env(safe-area-inset-bottom));overflow-wrap:anywhere}
-main{max-width:720px;margin:0 auto}
-header{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:2px 2px 12px}
-h1{font-size:22px;margin:0}
-a{color:inherit}
-#status{color:var(--muted);font-size:13px}
-#status.lost{color:var(--wait);font-weight:700}
-.tab{background:var(--surface);border:1px solid var(--line);border-radius:12px;margin-bottom:12px;overflow:hidden}
-.tab>h2{font-size:17px;margin:0;padding:10px 12px;background:var(--surface-2);display:flex;justify-content:space-between;gap:8px}
-.tab>h2 small{font-weight:500;color:var(--muted);font-size:13px}
-.pane{padding:11px 12px;border-top:1px solid var(--line)}
-.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
-.label{font-weight:700;font-size:14px;color:var(--muted)}
-.badge{font-size:12px;font-weight:700;border:1.5px solid currentColor;border-radius:99px;padding:1px 9px;white-space:nowrap}
-.busy{color:var(--busy)}.waiting{color:var(--wait)}.shell{color:var(--shell)}.idle,.none{color:var(--idle)}
-.title{font-weight:600;margin-top:4px}
-.doing{font:13px/1.4 ui-monospace,monospace;margin-top:5px}
-.said{font-size:14px;color:var(--muted);margin-top:5px}
-.meta{font-size:12.5px;color:var(--muted);margin-top:5px}
-.subs{margin-top:9px;border-left:3px solid var(--line);padding-left:10px}
-.sub{margin-top:7px;font-size:14px}
-.sub b{font-weight:600}
-details{margin-top:7px;font-size:14px}
-summary{color:var(--muted);cursor:pointer;padding:3px 0}
-.empty{color:var(--muted);padding:24px 4px}
-</style>
+<title>Hive Office</title>
+<link rel="stylesheet" href="office.css">
 </head>
 <body>
 <main>
-<header><h1>Hive Tabs</h1><a href="/">Backlog</a></header>
+<header><h1>Hive Office</h1><a href="/">Backlog</a></header>
 <div id="status">Loading…</div>
-<div id="tabs"></div>
+<nav id="needs"></nav>
+<div id="office"></div>
 </main>
-<script>
-const $=id=>document.getElementById(id);
-const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n};
-const ago=t=>{const s=Math.max(0,(Date.now()-new Date(t))/1000);return s<60?Math.round(s)+"s":s<3600?Math.round(s/60)+"m":Math.round(s/3600)+"h"};
-const states={busy:["busy","Working"],waiting:["waiting","Needs you"],shell:["shell","Shell running"],idle:["idle","Idle"]};
-const open=new Set();
-
-function subagent(s){
-  const n=el("div","sub");
-  const head=el("div");
-  head.append(el("b",s.running?"busy":"idle",(s.running?"● ":"✓ ")+s.type),document.createTextNode(" "+s.description));
-  n.append(head);
-  if(s.doing)n.append(el("div","doing",s.doing));
-  const quiet=s.running&&Date.now()-new Date(s.lastActive)>15*60e3;
-  n.append(el("div",quiet?"meta waiting":"meta",[s.model,quiet?"no activity for "+ago(s.lastActive)+", may be stuck":(s.running?"last activity ":"finished ")+ago(s.lastActive)+" ago"].filter(Boolean).join(" · ")));
-  return n;
-}
-
-function pane(p){
-  const n=el("div","pane"),a=p.agent,row=el("div","row");
-  const [cls,word]=a?(states[a.waitingFor?"waiting":a.state]||["idle",a.state]):["none","No Claude"];
-  row.append(el("span","label",p.label+(p.folded?" (folded)":"")),el("span","badge "+cls,word));
-  n.append(row);
-  if(!a)return n;
-  if(a.title)n.append(el("div","title",a.title));
-  if(a.waitingFor)n.append(el("div","doing waiting","Waiting on: "+a.waitingFor));
-  if(a.doing)n.append(el("div","doing",(a.state==="busy"?"Now: ":"Last: ")+a.doing));
-  if(a.said)n.append(el("div","said",a.said.replace(/\*\*|`/g,"")));
-  n.append(el("div","meta",[word.toLowerCase()+" for "+ago(a.since),a.model,a.ctxPct&&Math.round(a.ctxPct)+"% context",a.costUSD&&"$"+a.costUSD.toFixed(2)].filter(Boolean).join(" · ")));
-  const subs=p.subagents||[],running=subs.filter(s=>s.running),done=subs.filter(s=>!s.running);
-  if(!subs.length)return n;
-  const box=el("div","subs");
-  running.forEach(s=>box.append(subagent(s)));
-  if(done.length){
-    const d=el("details");
-    d.open=open.has(p.session);
-    d.ontoggle=()=>d.open?open.add(p.session):open.delete(p.session);
-    d.append(el("summary",null,done.length+" finished in the last 30 min"),...done.map(subagent));
-    box.append(d);
-  }
-  n.append(box);
-  return n;
-}
-
-function render(data){
-  const cards=data.tabs.map(t=>{
-    const card=el("section","tab"),h=el("h2",null,t.id);
-    const running=t.panes.reduce((n,p)=>n+(p.subagents||[]).filter(s=>s.running).length,0);
-    h.append(el("small",null,[t.panes.length+(t.panes.length===1?" pane":" panes"),running&&running+" subagent"+(running===1?"":"s"),t.active&&"on screen"].filter(Boolean).join(" · ")));
-    card.append(h,...t.panes.map(pane));
-    return card;
-  });
-  $("tabs").replaceChildren(...(cards.length?cards:[el("div","empty","No tabs open in hive.")]));
-}
-
-let last=0,timer;
-async function tick(){
-  clearTimeout(timer);
-  try{
-    const r=await fetch("/api/live",{cache:"no-store",signal:AbortSignal.timeout(8000)});
-    const data=await r.json();
-    if(!r.ok)throw new Error(data.error||r.statusText);
-    render(data);
-    last=Date.now();
-    $("status").className="";
-    $("status").textContent="Updated "+new Date().toLocaleTimeString();
-  }catch(e){
-    $("status").className="lost";
-    $("status").textContent="Not updating: "+e.message+(last?" (showing "+ago(last)+" old data)":"");
-  }
-  if(!document.hidden)timer=setTimeout(tick,3000);
-}
-document.addEventListener("visibilitychange",()=>{if(!document.hidden)tick()});
-tick();
-</script>
+<div id="sheet" hidden>
+<div id="scrim"></div>
+<section role="dialog" aria-modal="true" aria-label="Details">
+<button id="close" type="button">Close</button>
+<div id="detail"></div>
+</section>
+</div>
+<script src="office.js"></script>
 </body>
 </html>

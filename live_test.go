@@ -44,7 +44,7 @@ func TestCurrentSubagents(t *testing.T) {
 		`{"type":"user","message":{"content":[{"type":"text","text":"[Request interrupted by user]"}]}}`, now.Add(-time.Minute))
 
 	got := currentSubagents(dir, started, now)
-	if len(got) != 2 || got[0].Description != "quiet-but-running" || !got[0].Running || got[1].Description != "just-done" || got[1].Running {
+	if len(got) != 2 || got[0].ID != "agent-quiet-but-running" || got[0].Description != "quiet-but-running" || !got[0].Running || got[1].Description != "just-done" || got[1].Running {
 		t.Fatalf("got %+v", got)
 	}
 	if got[0].Doing != "Read: b.go" {
