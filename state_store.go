@@ -70,25 +70,28 @@ func (s *StateStore) Save(st SavedState) error {
 	if err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(s.dir, "state-*.json")
+	return writeDurably(s.path(), data)
+}
+
+func writeDurably(path string, data []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), "tmp-*.json")
 	if err != nil {
 		return err
 	}
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		os.Remove(tmp.Name())
-		return err
+	_, err = tmp.Write(data)
+	if err == nil {
+		err = tmp.Sync()
 	}
-	if err := tmp.Sync(); err != nil {
-		tmp.Close()
-		os.Remove(tmp.Name())
-		return err
+	if closeErr := tmp.Close(); err == nil {
+		err = closeErr
 	}
-	if err := tmp.Close(); err != nil {
-		os.Remove(tmp.Name())
-		return err
+	if err == nil {
+		err = os.Rename(tmp.Name(), path)
 	}
-	return os.Rename(tmp.Name(), s.path())
+	if err != nil {
+		os.Remove(tmp.Name())
+	}
+	return err
 }
 
 func (s *StateStore) Load() (SavedState, bool) {
@@ -179,6 +182,7 @@ type tmuxPane struct {
 }
 
 type liveClaude struct {
+	session string
 	pane    string
 	entry   SavedSession
 	started int64
@@ -226,6 +230,7 @@ func liveClaudes(panes []tmuxPane) []liveClaude {
 			continue
 		}
 		pane := m.Tmux[strings.LastIndex(m.Tmux, ".")+1:]
+		session, _, _ := strings.Cut(m.Tmux, ":")
 		cmdline, _ := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", m.PID))
 		entry := SavedSession{
 			Kind:           kindClaude,
@@ -236,7 +241,7 @@ func liveClaudes(panes []tmuxPane) []liveClaude {
 		if cwd, ok := resumeDir(claudeProjectsDir(), m.SessionID, paneCwd[pane], m.CWD); ok {
 			entry.ClaudeID, entry.Cwd = m.SessionID, cwd
 		}
-		out = append(out, liveClaude{pane: pane, entry: entry, started: m.StartedAt})
+		out = append(out, liveClaude{session: session, pane: pane, entry: entry, started: m.StartedAt})
 	}
 	slices.SortFunc(out, func(a, b liveClaude) int { return cmp.Compare(a.started, b.started) })
 	return out
@@ -274,11 +279,9 @@ func buildState(panes []tmuxPane, claudes []liveClaude, prev SavedState) SavedSt
 	for _, s := range prev.Sessions {
 		before[s.Name] = s
 	}
-	byPane := map[string]SavedSession{}
+	byPane := map[string][]liveClaude{}
 	for _, c := range claudes {
-		if _, ok := byPane[c.pane]; !ok {
-			byPane[c.pane] = c.entry
-		}
+		byPane[c.pane] = append(byPane[c.pane], c)
 	}
 
 	index := map[string]int{}
@@ -288,7 +291,12 @@ func buildState(panes []tmuxPane, claudes []liveClaude, prev SavedState) SavedSt
 		if p.session == "__hive_control__" {
 			continue
 		}
-		entry, isClaude := byPane[p.id]
+		var entry SavedSession
+		i := slices.IndexFunc(byPane[p.id], func(c liveClaude) bool { return c.session == "" || c.session == p.session })
+		isClaude := i >= 0
+		if isClaude {
+			entry = byPane[p.id][i].entry
+		}
 		switch {
 		case isClaude:
 			used[p.id] = true
@@ -338,8 +346,9 @@ func collectState(store *StateStore) (SavedState, error) {
 func restoreSessions(cfg *Config, st SavedState, out io.Writer) int {
 	running := resumer{sessionDir: sessionsDir(), procDir: "/proc"}.running
 	restored := 0
+	sleeping := openSleepStore()
 	for _, s := range append(slices.Clone(st.Sessions), nameIdleOutside(cfg, st)...) {
-		if s.Name == "" || TmuxHasSession(s.Name) {
+		if s.Name == "" || TmuxHasSession(s.Name) || sleeping.asleep(s) {
 			continue
 		}
 		if err := startSaved(cfg, s, running); err != nil {
@@ -430,7 +439,7 @@ func (m *model) restoreState(st SavedState) int {
 
 func pendingRestore(st SavedState) bool {
 	for _, sess := range st.Sessions {
-		if sess.Name != "" && !TmuxHasSession(sess.Name) {
+		if sess.Name != "" && !TmuxHasSession(sess.Name) && !openSleepStore().asleep(sess) {
 			return true
 		}
 	}
