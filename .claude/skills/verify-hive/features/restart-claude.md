@@ -28,4 +28,5 @@ Preconditions: baseline. Pick an older installed version than the current one (`
 
 - `claude-version` stands in for an upgrade: it changes what the next launch runs.
 - A restart relaunches with hive's default model and advisor.
+- Status `shell` means the turn has ended and a background shell is still running. A restart is allowed there and ends that shell.
 - `refuse-prompt` needs a pane in a prompting permission mode, which hive does not launch by default; this recipe does not cover it.

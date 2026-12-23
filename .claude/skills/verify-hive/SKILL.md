@@ -25,7 +25,7 @@ It builds hive, seeds two git repos (`vfy-alpha`, `vfy-beta`), and runs hive at 
 The first Claude in each repo asks "Trust this folder?" with "No, exit" selected:
 
 ```bash
-$H keys Down; sleep 1; $H keys Enter; $H wait 'shift\+tab' 30
+$H wait 'Trust this folder' 30; $H keys Down; sleep 1; $H keys Enter; $H wait 'shift\+tab' 30
 ```
 
 ## Doctor
