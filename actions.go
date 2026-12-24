@@ -21,14 +21,38 @@ type liveSleeper struct {
 	Repo     string `json:"repo"`
 	Closed   int    `json:"closed"`
 	Draining int    `json:"draining"`
+	Waiting  int    `json:"waiting"`
 }
 
 func liveSleepers(store *SleepStore) []liveSleeper {
 	out := []liveSleeper{}
 	for repo, entry := range store.Load() {
-		out = append(out, liveSleeper{Repo: repo, Closed: len(entry.Closed), Draining: len(entry.Draining)})
+		sleeper := liveSleeper{Repo: repo, Closed: len(entry.Closed), Draining: len(entry.Draining)}
+		for _, d := range entry.Draining {
+			if d.Held == heldOnYou {
+				sleeper.Waiting++
+			}
+		}
+		out = append(out, sleeper)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Repo < out[j].Repo })
+	return out
+}
+
+func botSessions(repos []Repo) map[string]bool {
+	byKey := map[string]*Repo{}
+	for i := range repos {
+		byKey[repos[i].DirName] = &repos[i]
+	}
+	out := map[string]bool{}
+	for key, entry := range ReadBridgeRegistry() {
+		if entry.Driver != "telegram" || entry.SessionID == "" {
+			continue
+		}
+		if repo := resolveBridgeRepo(byKey, key, entry); repo != nil {
+			out[TmuxSessionName(repo.DirName, true)] = true
+		}
+	}
 	return out
 }
 
@@ -185,7 +209,8 @@ func runAction(a actionRequest) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		targets := sessionsOfRepo(st, listedRepos(cfg), a.Repo, nil)
+		repos := listedRepos(cfg)
+		targets := sessionsOfRepo(st, repos, a.Repo, botSessions(repos))
 		if len(targets) == 0 {
 			return "", fmt.Errorf("nothing running in %s to sleep", a.Repo)
 		}
@@ -202,6 +227,9 @@ func runAction(a actionRequest) (string, error) {
 		})
 		if err != nil {
 			return "", err
+		}
+		if woken == 0 {
+			return "Sleep cancelled.", nil
 		}
 		return fmt.Sprintf("Woke %d sessions.", woken), nil
 	}
