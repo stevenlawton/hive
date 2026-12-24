@@ -523,6 +523,7 @@ function subDetail(s){
 }
 
 let tabs=[],selected=null,drawn=false,opened=false;
+if(window.HiveApp)document.documentElement.classList.add("has-bar");
 const drafts=new Map(),notes=new Map();
 let saying=null,sending=false;
 const key=()=>localStorage.getItem("hiveKey");
@@ -856,6 +857,7 @@ function renderNeeds(){
   $("needsCount").hidden=!tabs.length;
   put($("needsCount"),waiting.length?waiting.length+" waiting on you":"Nothing waiting on you");
   document.title=(waiting.length?"("+waiting.length+") ":"")+"Hive Office";
+  window.HiveApp?.postMessage(JSON.stringify({waiting:waiting.length,asleep:asleep.reduce((n,s)=>n+s.closed.length,0)}));
 }
 async function loadGates(){
   if(Date.now()-gatesAt<30e3)return;
