@@ -51,6 +51,10 @@ type liveAgent struct {
 	Said       string    `json:"said,omitempty"`
 	Since      time.Time `json:"since"`
 	CtxPct     float64   `json:"ctxPct,omitempty"`
+	CtxTokens  int       `json:"ctxTokens,omitempty"`
+	Tokens     int       `json:"tokens,omitempty"`
+	SubTokens  int       `json:"subTokens,omitempty"`
+	modelID    string
 	CostUSD    float64   `json:"costUSD,omitempty"`
 	Model      string    `json:"model,omitempty"`
 	Verdict    string    `json:"verdict,omitempty"`
@@ -67,6 +71,10 @@ type liveSubagent struct {
 	Running     bool      `json:"running"`
 	Doing       string    `json:"doing,omitempty"`
 	LastActive  time.Time `json:"lastActive"`
+	Tokens      int       `json:"tokens,omitempty"`
+	CtxTokens   int       `json:"ctxTokens,omitempty"`
+	CtxPct      float64   `json:"ctxPct,omitempty"`
+	modelID     string
 }
 
 const (
@@ -120,10 +128,12 @@ func apiLive(w http.ResponseWriter, r *http.Request) {
 	pids := panePIDs()
 	titles := TmuxPaneTitles()
 	tabs := make([]liveTab, len(*published))
+	var panes []*livePane
 	for i, tab := range *published {
 		tab.Panes = append([]livePane(nil), tab.Panes...)
 		for j := range tab.Panes {
 			pane := &tab.Panes[j]
+			panes = append(panes, pane)
 			meta, ok := findClaudeUnder(pids[pane.Session], sessionsDir())
 			if !ok {
 				continue
@@ -143,6 +153,7 @@ func apiLive(w http.ResponseWriter, r *http.Request) {
 		}
 		tabs[i] = tab
 	}
+	fillSubagentContext(panes)
 	writeJSON(w, 200, map[string]any{"at": now, "tabs": tabs})
 }
 
@@ -202,14 +213,43 @@ func describeClaude(meta claudeSessionMeta, projectDir string, now time.Time) (*
 	agent.Goal, agent.Loop = transcriptPursuits(transcripts[0], time.UnixMilli(meta.StartedAt), busy, now)
 
 	dir := filepath.Join(strings.TrimSuffix(transcripts[0], ".jsonl"), "subagents")
+	agent.Tokens, agent.CtxTokens, agent.modelID = transcriptUsage(transcripts[0])
+	for _, path := range subagentFiles(dir, ".jsonl") {
+		spent, _, _ := transcriptUsage(path)
+		agent.SubTokens += spent
+	}
 	return agent, currentSubagents(dir, time.UnixMilli(meta.StartedAt), now)
 }
 
+func subagentFiles(dir, suffix string) []string {
+	direct, _ := filepath.Glob(filepath.Join(dir, "agent-*"+suffix))
+	nested, _ := filepath.Glob(filepath.Join(dir, "workflows", "*", "agent-*"+suffix))
+	return append(direct, nested...)
+}
+
+func fillSubagentContext(panes []*livePane) {
+	windows := map[string]float64{}
+	for _, p := range panes {
+		if a := p.Agent; a != nil && a.CtxPct >= 5 && a.CtxTokens > 0 {
+			windows[a.modelID] = 200_000
+			if float64(a.CtxTokens)*100/a.CtxPct > 500_000 {
+				windows[a.modelID] = 1_000_000
+			}
+		}
+	}
+	for _, p := range panes {
+		for i := range p.Subagents {
+			s := &p.Subagents[i]
+			if w := windows[s.modelID]; w > 0 {
+				s.CtxPct = float64(s.CtxTokens) * 100 / w
+			}
+		}
+	}
+}
+
 func currentSubagents(dir string, claudeStarted, now time.Time) []liveSubagent {
-	metas, _ := filepath.Glob(filepath.Join(dir, "agent-*.meta.json"))
-	nested, _ := filepath.Glob(filepath.Join(dir, "workflows", "*", "agent-*.meta.json"))
 	var out []liveSubagent
-	for _, path := range append(metas, nested...) {
+	for _, path := range subagentFiles(dir, ".meta.json") {
 		var meta struct {
 			AgentType   string `json:"agentType"`
 			Description string `json:"description"`
@@ -247,6 +287,7 @@ func currentSubagents(dir string, claudeStarted, now time.Time) []liveSubagent {
 			Doing:       doing,
 			LastActive:  active,
 		}
+		sub.Tokens, sub.CtxTokens, sub.modelID = transcriptUsage(transcript)
 		out = append(out, sub)
 	}
 	sort.Slice(out, func(i, j int) bool {

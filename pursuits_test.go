@@ -106,3 +106,23 @@ func TestTranscriptPursuitsFollowsAppends(t *testing.T) {
 		t.Fatal("completed line missed")
 	}
 }
+
+func TestTranscriptUsageCountsEachMessageOnce(t *testing.T) {
+	spend := func(id string, output int) string {
+		return jsonLine(map[string]any{"isSidechain": true, "message": map[string]any{"id": id, "model": "m",
+			"usage": map[string]any{"input_tokens": 10, "cache_read_input_tokens": 100, "output_tokens": output}}})
+	}
+	burned, held, model := transcriptUsage(writeTranscript(t, spend("a", 1)+spend("a", 5)+spend("b", 2)))
+	if burned != 227 || held != 110 || model != "m" {
+		t.Fatalf("burned %d held %d model %q", burned, held, model)
+	}
+}
+
+func TestFillSubagentContext(t *testing.T) {
+	pane := &livePane{Agent: &liveAgent{CtxPct: 10, CtxTokens: 100_000, modelID: "big"},
+		Subagents: []liveSubagent{{CtxTokens: 250_000, modelID: "big"}, {CtxTokens: 250_000, modelID: "other"}}}
+	fillSubagentContext([]*livePane{pane})
+	if pane.Subagents[0].CtxPct != 25 || pane.Subagents[1].CtxPct != 0 {
+		t.Fatalf("got %v and %v", pane.Subagents[0].CtxPct, pane.Subagents[1].CtxPct)
+	}
+}

@@ -49,6 +49,9 @@ type pursuits struct {
 	wake   *wakeup
 	crons  []cronJob
 	asked  map[string]string
+
+	burned, ctxTokens, lastSpent int
+	lastMessage, model           string
 }
 
 var (
@@ -58,28 +61,37 @@ var (
 
 var pursuitMarks = [][]byte{
 	[]byte("goal_status"), []byte("ScheduleWakeup"), []byte("scheduledFor"),
-	[]byte("CronCreate"), []byte("humanSchedule"), []byte("CronDelete"),
+	[]byte("CronCreate"), []byte("humanSchedule"), []byte("CronDelete"), []byte(`"usage"`),
 }
 
 func transcriptPursuits(path string, claudeStarted time.Time, busy bool, now time.Time) (*liveGoal, *liveLoop) {
 	pursuitMu.Lock()
 	defer pursuitMu.Unlock()
-	p := pursuitCache[path]
-	if p == nil {
-		p = &pursuits{asked: map[string]string{}}
-	}
+	p := readTranscript(path)
+	return p.goal, p.loop(claudeStarted, busy, now)
+}
+
+func transcriptUsage(path string) (burned, ctxTokens int, model string) {
+	pursuitMu.Lock()
+	defer pursuitMu.Unlock()
+	p := readTranscript(path)
+	return p.burned, p.ctxTokens, p.model
+}
+
+func readTranscript(path string) *pursuits {
 	info, err := os.Stat(path)
 	if err != nil {
-		return nil, nil
+		return &pursuits{}
 	}
-	if info.Size() < p.offset {
+	p := pursuitCache[path]
+	if p == nil || info.Size() < p.offset {
 		p = &pursuits{asked: map[string]string{}}
+		pursuitCache[path] = p
 	}
-	pursuitCache[path] = p
 	if info.Size() > p.offset {
 		p.read(path)
 	}
-	return p.goal, p.loop(claudeStarted, busy, now)
+	return p
 }
 
 func (p *pursuits) read(path string) {
@@ -115,11 +127,32 @@ func (p *pursuits) apply(line []byte) {
 			Reason    string `json:"reason"`
 		} `json:"attachment"`
 		Message struct {
+			ID      string          `json:"id"`
+			Model   string          `json:"model"`
 			Content json.RawMessage `json:"content"`
+			Usage   struct {
+				Input       int `json:"input_tokens"`
+				Output      int `json:"output_tokens"`
+				CacheRead   int `json:"cache_read_input_tokens"`
+				CacheCreate int `json:"cache_creation_input_tokens"`
+			} `json:"usage"`
 		} `json:"message"`
 		Result json.RawMessage `json:"toolUseResult"`
 	}
-	if json.Unmarshal(line, &entry) != nil || entry.Sidechain {
+	if json.Unmarshal(line, &entry) != nil {
+		return
+	}
+	u := entry.Message.Usage
+	held := u.Input + u.CacheRead + u.CacheCreate
+	if spent := held + u.Output; spent > 0 {
+		if entry.Message.ID == p.lastMessage {
+			p.burned -= p.lastSpent
+		}
+		p.burned += spent
+		p.lastMessage, p.lastSpent = entry.Message.ID, spent
+		p.ctxTokens, p.model = held, entry.Message.Model
+	}
+	if entry.Sidechain {
 		return
 	}
 	if a := entry.Attachment; a.Type == "goal_status" {

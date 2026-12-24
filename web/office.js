@@ -232,7 +232,9 @@ function desk(cls,onClick){
   const bubble=el("span","bubble"),plate=el("span","plate");
   bubble.append(el("span"));
   plate.append(el("b"),el("span","state"),el("span","about"),el("span","marks"));
-  n.append(bubble,svg(32,28,"sprite"),plate);
+  const gauge=el("span","gauge");
+  gauge.append(el("b"),el("span"));
+  n.append(bubble,svg(32,28,"sprite"),plate,gauge);
   n.onclick=onClick;
   return n;
 }
@@ -255,8 +257,16 @@ function updateLead(n,p){
   const name=p.label+(p.folded?" (folded)":""),title=a&&a.title;
   label(n,bubble,title||name,a?wordFor(a)+since:wordFor(a),title&&name.startsWith("wt:")?name:"");
   updateMarks(n.querySelector(".marks"),a);
+  updateGauge(n,a,a?(a.tokens||0)+(a.subTokens||0):0);
 }
 
+const amount=n=>n>=1e9?(n/1e9).toFixed(1)+"B":n>=1e6?(n/1e6).toFixed(1)+"M":n>=1e3?Math.round(n/1e3)+"k":String(n);
+function updateGauge(n,x,burned){
+  const [ctx,spent]=n.querySelector(".gauge").children;
+  put(ctx,!x?"":x.ctxPct?Math.round(x.ctxPct)+"% ctx":x.ctxTokens?amount(x.ctxTokens)+" ctx":"");
+  ctx.classList.toggle("warn",!!x&&x.ctxPct>80);
+  put(spent,burned?amount(burned)+" burned":"");
+}
 const until=t=>{const s=Math.max(0,(new Date(t)-Date.now())/1000);return s<60?"<1m":s<3600?Math.round(s/60)+"m":Math.round(s/3600)+"h"};
 const loopWord=l=>l.running?"Looping now":l.next?"Loops in "+until(l.next):"Loops "+l.every;
 function flag(){
@@ -304,6 +314,7 @@ function updateSub(n,s){
   const quiet=isQuiet(s);
   classes(n,{busy:!quiet,stuck:quiet});
   draw(n,s.id,quiet?"stuck":"busy",null);
+  updateGauge(n,s,s.tokens);
   label(n,quiet?"Quiet "+ago(s.lastActive):(s.doing||"").split(":")[0],s.description,quiet?"Quiet "+ago(s.lastActive):"",s.type==="general-purpose"?"":s.type);
 }
 
@@ -494,7 +505,7 @@ function paneDetail(p){
   if(a.waitingFor)n.append(el("div","doing warn","Waiting on: "+a.waitingFor));
   if(a.doing)n.append(el("div","doing",(a.state==="busy"?"Now: ":"Last: ")+a.doing));
   if(a.said)n.append(el("div","said",a.said.replace(/\*\*|`/g,"")));
-  n.append(el("div","meta",[wordFor(a).toLowerCase()+" for "+ago(a.since),a.model,a.ctxPct&&Math.round(a.ctxPct)+"% context",a.costUSD&&"$"+a.costUSD.toFixed(2)].filter(Boolean).join(" · ")));
+  n.append(el("div","meta",[wordFor(a).toLowerCase()+" for "+ago(a.since),a.model,a.ctxPct&&Math.round(a.ctxPct)+"% context",a.tokens&&amount(a.tokens+(a.subTokens||0))+" tokens burned"+(a.subTokens?" ("+amount(a.subTokens)+" by subagents)":""),a.costUSD&&"$"+a.costUSD.toFixed(2)].filter(Boolean).join(" · ")));
   (p.subagents||[]).forEach(s=>n.append(subDetail(s)));
   return n;
 }
@@ -505,7 +516,7 @@ function subDetail(s){
   n.append(head);
   if(s.doing)n.append(el("div","doing",s.doing));
   const when=isQuiet(s)?"no activity for "+ago(s.lastActive)+", may be stuck":(s.running?"last activity ":"finished ")+ago(s.lastActive)+" ago";
-  n.append(el("div",isQuiet(s)?"meta warn":"meta",[s.model,when].filter(Boolean).join(" · ")));
+  n.append(el("div",isQuiet(s)?"meta warn":"meta",[s.model,s.tokens&&amount(s.tokens)+" tokens burned",when].filter(Boolean).join(" · ")));
   return n;
 }
 
