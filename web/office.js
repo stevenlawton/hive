@@ -661,20 +661,45 @@ function show(what){
 $("close").onclick=$("scrim").onclick=()=>show(null);
 document.addEventListener("keydown",e=>{if(e.key==="Escape")show(null)});
 
+let gates=[],gatesAt=0;
+const asks=a=>["idle","shell"].includes(stateOf(a))&&/\?[*_"'`)]*$/.test((a.said||"").trim());
+function waitingOnYou(){
+  const panes=tabs.flatMap(t=>t.panes.map(p=>({p,name:t.id+" · "+(p.agent?.title||p.label)})));
+  const row=({p,name},why,urgent)=>({key:p.session,name,why,urgent,act:()=>show({session:p.session})});
+  return [
+    ...panes.filter(x=>stateOf(x.p.agent)==="waiting").map(x=>row(x,x.p.agent.ping||x.p.agent.waitingFor||"needs you",true)),
+    ...panes.filter(x=>asks(x.p.agent)).map(x=>row(x,x.p.agent.said.trim().split(/(?<=[.!?])\s+/).pop())),
+    ...gates.map(g=>({key:"gate "+g.repo+" "+g.id,name:g.repo+" · "+g.subject,why:g.kind,act:()=>{location.href="/"}})),
+  ];
+}
 function renderNeeds(){
-  const waiting=tabs.flatMap(t=>t.panes.filter(p=>stateOf(p.agent)==="waiting").map(p=>({tab:t.id,p})));
-  sync($("needs"),waiting,w=>w.p.session,w=>{
+  const waiting=waitingOnYou();
+  sync($("needs"),waiting,w=>w.key,()=>{
     const n=el("button");
     n.type="button";
     n.append(el("b"),el("span"));
-    n.onclick=()=>show({session:n.dataset.key});
     return n;
-  },(n,{tab,p})=>{
-    put(n.children[0],tab+" · "+p.label+" needs you");
-    const why=p.agent.ping||p.agent.waitingFor;
-    put(n.children[1],why?": "+why:"");
+  },(n,w)=>{
+    n.onclick=w.act;
+    n.className=w.urgent?"urgent":"";
+    put(n.children[0],w.name);
+    put(n.children[1],w.why);
   });
+  $("needsCount").hidden=!tabs.length;
+  put($("needsCount"),waiting.length?waiting.length+" waiting on you":"Nothing waiting on you");
   document.title=(waiting.length?"("+waiting.length+") ":"")+"Hive Office";
+}
+async function loadGates(){
+  if(Date.now()-gatesAt<30e3)return;
+  gatesAt=Date.now();
+  try{
+    const r=await fetch("/api/gates",{cache:"no-store",signal:AbortSignal.timeout(20000)});
+    if(!r.ok)return;
+    gates=(await r.json()).gates;
+  }catch{
+    return;
+  }
+  renderNeeds();
 }
 
 function redraw(){
@@ -713,6 +738,7 @@ async function tick(){
     put($("status"),"Not updating: "+e.message+(last?" (showing "+ago(last)+" old data)":""));
   }
   loadMessages();
+  loadGates();
   if(!document.hidden)timer=setTimeout(tick,3000);
 }
 document.addEventListener("visibilitychange",()=>{

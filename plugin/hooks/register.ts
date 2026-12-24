@@ -8,6 +8,7 @@ import type {
 const TICK_MS = 1000
 const BEAT_MS = 5000
 const SAID_CHARS = 2000
+const SAID_TAIL_CHARS = 200
 const MESSAGE_CHARS = 4000
 
 type Link = {
@@ -82,7 +83,11 @@ function note(activity: Activity, content: readonly Record<string, any>[]) {
       activity.doing = { name: String(block.name), detail: String(block.input?.description || file) }
       isChanged = true
     } else if (block.type === 'text' && block.text?.trim()) {
-      activity.said = String(block.text).slice(0, SAID_CHARS)
+      const said = String(block.text)
+      activity.said =
+        said.length > SAID_CHARS
+          ? `${said.slice(0, SAID_CHARS - SAID_TAIL_CHARS)} … ${said.slice(-SAID_TAIL_CHARS)}`
+          : said
       isChanged = true
     }
   }

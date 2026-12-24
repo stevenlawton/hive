@@ -201,5 +201,5 @@ func modActivity(id string, now time.Time) (doing, said string) {
 	if doing != "" && activity.Doing.Detail != "" {
 		doing += ": " + clip(activity.Doing.Detail, liveDescriptionRunes)
 	}
-	return doing, clip(activity.Said, liveSaidRunes)
+	return doing, clipMiddle(activity.Said, liveSaidRunes, liveSaidTail)
 }

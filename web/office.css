@@ -19,8 +19,12 @@ button{font:inherit;color:inherit;cursor:pointer}
 #status{color:var(--muted);font-size:13px;margin:0 2px 10px}
 #status.lost{color:var(--wait);font-weight:700}
 #needs{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
-#needs button{text-align:left;background:var(--surface);border:2px solid var(--wait);border-radius:10px;padding:8px 12px;min-height:44px}
-#needs b{color:var(--wait)}
+#needsCount{font-size:17px;margin:0 0 8px}
+#needs button{text-align:left;background:var(--surface);border:2px solid var(--line);border-radius:10px;padding:8px 12px;min-height:44px}
+#needs button.urgent{border-color:var(--wait)}
+#needs b,#needs span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#needs span{font-size:13.5px;color:var(--muted)}
+#needs .urgent b{color:var(--wait)}
 .empty{color:var(--muted);padding:24px 4px}
 
 #office{display:flex;flex-wrap:wrap;gap:14px}
