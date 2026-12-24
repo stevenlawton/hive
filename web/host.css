@@ -1,0 +1,9 @@
+#host{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0}
+@media(max-width:560px){#host{grid-template-columns:repeat(2,1fr)}}
+#host .meter{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 6px;background:var(--surface);
+  border:1px solid var(--line);border-radius:8px;padding:5px 8px;font-size:13px;font-variant-numeric:tabular-nums}
+#host .meter span{color:var(--muted)}
+#host .meter i{flex-basis:100%;height:4px;margin-top:3px;border-radius:2px;
+  background:linear-gradient(90deg,var(--goal) var(--fill),var(--line) var(--fill))}
+#host .meter.high i{background:linear-gradient(90deg,var(--wait) var(--fill),var(--line) var(--fill))}
+#host.stale{opacity:.45}

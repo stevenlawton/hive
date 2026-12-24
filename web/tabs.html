@@ -6,11 +6,13 @@
 <title>Hive Office</title>
 <link rel="stylesheet" href="office.css">
 <link rel="stylesheet" href="comms.css">
+<link rel="stylesheet" href="host.css">
 </head>
 <body>
 <main>
 <header><h1>Hive Office</h1><button id="feed" type="button">Messages</button><a href="/">Backlog</a></header>
 <div id="status">Loading…</div>
+<section id="host" aria-label="Host" hidden></section>
 <h2 id="needsCount" hidden></h2>
 <nav id="needs"></nav>
 <div id="office"></div>
@@ -33,5 +35,6 @@
 <div id="swarm" class="walkers"></div>
 <script src="office.js"></script>
 <script src="comms.js"></script>
+<script src="host.js"></script>
 </body>
 </html>
