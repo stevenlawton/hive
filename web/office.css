@@ -164,7 +164,6 @@ h1::before{animation:turn 7s ease-in-out infinite}
 #close{float:right;position:sticky;top:0;z-index:1;background:var(--surface);border:1px solid var(--line);border-radius:99px;padding:4px 14px;min-height:36px}
 .row{display:flex;align-items:center;gap:8px}
 #feed{margin-left:auto;background:var(--surface);border:2px solid var(--line);border-radius:99px;padding:3px 12px;min-height:36px;font-size:14px}
-#unread{display:inline-block;margin-left:6px;background:var(--wait);color:var(--surface);border-radius:99px;padding:0 7px;font-weight:700;font-size:12px}
 .wall h2{cursor:pointer}
 .wall h2::after{content:" ⋯";color:var(--muted)}
 .choices{display:flex;flex-direction:column;gap:8px}

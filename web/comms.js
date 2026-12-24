@@ -25,7 +25,7 @@ function speak(){
       say.append(el("b"),el("span"));
       bay.append(say);
     }
-    say.onclick=()=>{mapPick=m.key;show({feed:true});markRead()};
+    say.onclick=()=>{mapPick=m.key;show({feed:true})};
     put(say.firstChild,m.to?"To "+m.to:"To everyone");
     put(say.lastChild,m.text);
   });
