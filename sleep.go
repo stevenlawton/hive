@@ -17,6 +17,7 @@ const (
 	wrapUpPrompt = "hive: this repo is being put to sleep. Wrap up now: finish the step you are on, " +
 		"save your work (commit it on your branch if that is normal here), say in a line what is next, then stop."
 	wrapUpSettle = 8 * time.Second
+	heldOnYou    = "waiting on you"
 )
 
 type drainingSession struct {
@@ -134,7 +135,7 @@ func nextDrainStep(d drainingSession, kind string, s sessionState, now time.Time
 	case !s.claude:
 		return drainWait, "claude is not ready"
 	case s.waiting != "":
-		return drainWait, "waiting on you"
+		return drainWait, heldOnYou
 	case s.status == "idle":
 		if d.Asked.IsZero() || (s.changed.After(d.Asked) && now.Sub(s.changed) >= wrapUpSettle) {
 			return drainClose, ""
@@ -390,10 +391,10 @@ func (m *model) forgetSessions(names []string) {
 func (m *model) wake(repo string) {
 	running := resumer{sessionDir: sessionsDir(), procDir: "/proc"}.running
 	sleepMu.Lock()
-	defer sleepMu.Unlock()
 	_, err := wakeRepo(m.sleeping, repo, TmuxHasSession, func(s SavedSession) error {
 		return startSaved(m.cfg, s, running)
 	})
+	sleepMu.Unlock()
 	m.reconnectSessions()
 	m.workspace.TabBar.SetActiveByID(ui.HomeTabID)
 	m.refreshAsleep()
@@ -424,7 +425,7 @@ func sleepBadge(entry *sleepingRepo) string {
 	}
 	held := 0
 	for _, d := range entry.Draining {
-		if d.Held == "waiting on you" {
+		if d.Held == heldOnYou {
 			held++
 		}
 	}

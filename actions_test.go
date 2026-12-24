@@ -3,6 +3,8 @@ package main
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -52,5 +54,21 @@ func TestQueueSleepDoesNotRepeatSessions(t *testing.T) {
 	got := liveSleepers(store)
 	if len(got) != 1 || got[0].Draining != 2 {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestSleepLeavesBotDrivenSessions(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	if err := os.MkdirAll(filepath.Join(home, ".claude"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	registry := `{"demo":{"session_id":"abc","driver":"telegram"},"idle":{"session_id":"def","driver":"desktop"}}`
+	if err := os.WriteFile(bridgeFilePath(), []byte(registry), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := botSessions([]Repo{{DirName: "demo"}, {DirName: "idle"}})
+	if len(got) != 1 || !got[TmuxSessionName("demo", true)] {
+		t.Fatalf("got %v", got)
 	}
 }

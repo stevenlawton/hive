@@ -646,8 +646,9 @@ function renderAsleep(){
   const sig=JSON.stringify([asleep,armed,acting,actionNote,actionFor,tabs.length>0]);
   if(box.dataset.sig===sig)return;
   box.dataset.sig=sig;
-  box.replaceChildren(...asleep.filter(s=>s.closed).map(s=>actionButton("💤 Wake "+s.repo+" ("+s.closed+")",{action:"wake",repo:s.repo})),
-    ...asleep.filter(s=>s.draining).map(s=>el("span",null,s.repo+" is wrapping up "+s.draining)),
+  box.replaceChildren(...asleep.filter(s=>s.closed&&!s.draining).map(s=>actionButton("💤 Wake "+s.repo+" ("+s.closed+")",{action:"wake",repo:s.repo})),
+    ...asleep.filter(s=>s.draining).flatMap(s=>[el("span",s.waiting?"warn":null,s.repo+" is wrapping up "+s.draining+(s.waiting?", "+s.waiting+" waiting on you":"")),
+      actionButton("Cancel sleep "+s.repo,{action:"wake",repo:s.repo})]),
     actionButton("Save sessions",{action:"save"}));
   if(actionNote&&/"(wake|save)"/.test(actionFor))box.append(el("span",null,actionNote));
 }
