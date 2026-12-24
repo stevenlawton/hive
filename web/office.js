@@ -775,6 +775,7 @@ function renderSheet(){
   renderSay();
   if(!selected)return;
   if(selected.feed)return renderFeed();
+  if(selected.usage)return renderUsage();
   if(selected.old){
     delete $("detail").dataset.sig;
     const box=$("sheet").querySelector("section"),top=box.scrollTop;
