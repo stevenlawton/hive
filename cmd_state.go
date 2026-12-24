@@ -99,6 +99,11 @@ func watchState(cfg *Config, store *StateStore) {
 			continue
 		}
 		headless.runWhileNoTUI(cfg, store)
+		if !tuiRunning() {
+			if _, err := drainSleepers(openSleepStore(), tmuxSleepOps(store)); err != nil {
+				fmt.Fprintf(os.Stderr, "hive state: %v\n", err)
+			}
+		}
 		st, err := collectState(store)
 		if err == nil && !shuttingDown() {
 			err = store.Record(withoutSkipped(cfg, st))

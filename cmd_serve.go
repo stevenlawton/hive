@@ -123,6 +123,7 @@ func newServeMux() http.Handler {
 	mux.HandleFunc("GET /api/messages", apiMessages)
 	mux.HandleFunc("POST /api/pair", apiPair)
 	mux.HandleFunc("POST /api/say", apiSay)
+	mux.HandleFunc("POST /api/action", apiAction)
 	mux.HandleFunc("GET /api/needs", apiNeeds)
 	mux.HandleFunc("GET /api/gates", apiGates)
 	mux.HandleFunc("GET /api/plan/{repo}/{id}", apiPlan)

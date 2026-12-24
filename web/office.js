@@ -506,6 +506,7 @@ function paneDetail(p){
   if(a.doing)n.append(el("div","doing",(a.state==="busy"?"Now: ":"Last: ")+a.doing));
   if(a.said)n.append(el("div","said",a.said.replace(/\*\*|`/g,"")));
   n.append(el("div","meta",[wordFor(a).toLowerCase()+" for "+ago(a.since),a.model,a.ctxPct&&Math.round(a.ctxPct)+"% context",a.tokens&&amount(a.tokens+(a.subTokens||0))+" tokens burned"+(a.subTokens?" ("+amount(a.subTokens)+" by subagents)":""),a.costUSD&&"$"+a.costUSD.toFixed(2)].filter(Boolean).join(" · ")));
+  n.append(actions(actionButton("Restart Claude",{action:"restart",session:p.session},"restart")));
   (p.subagents||[]).forEach(s=>n.append(subDetail(s)));
   return n;
 }
@@ -542,10 +543,10 @@ function renderSay(){
   put($("send"),paired?"Send":"Pair this device");
   put($("sayNote"),!paired?notes.get(saying)||"Run hive pair on your computer to get a code.":dialog?"Claude is waiting on a dialog. Answer it at the desk.":notes.get(saying)||"");
 }
-async function post(path,body){
+async function post(path,body,wait=12000){
   const headers={"Content-Type":"application/json"};
   if(key())headers.Authorization="Bearer "+key();
-  const r=await fetch(path,{method:"POST",headers,body:JSON.stringify(body),signal:AbortSignal.timeout(12000)});
+  const r=await fetch(path,{method:"POST",headers,body:JSON.stringify(body),signal:AbortSignal.timeout(wait)});
   const data=await r.json().catch(()=>({}));
   if(r.status===401)localStorage.removeItem("hiveKey");
   if(!r.ok)throw new Error(data.error||r.statusText);
@@ -600,6 +601,56 @@ function move(id,step){
   localStorage.setItem("hiveOrder",JSON.stringify([...ids,...stored("hiveOrder").filter(x=>!ids.includes(x))]));
   redraw();
 }
+let asleep=[],armed="",acting=false,actionNote="",actionFor="";
+function actionButton(text,body,sure){
+  const id=JSON.stringify(body),b=el("button",armed===id?"armed":null,armed===id?"Tap again to "+sure:text);
+  b.type="button";
+  b.disabled=acting;
+  b.dataset.id=id;
+  b.onclick=()=>{
+    if(sure&&armed!==id){
+      armed=id;
+      return redraw();
+    }
+    act(body,id);
+  };
+  return b;
+}
+async function act(body,id){
+  armed="";
+  actionFor=id;
+  if(!key()){
+    actionNote="Pair this device first: open a Claude and enter a code from hive pair.";
+    return redraw();
+  }
+  acting=true;
+  actionNote="Working…";
+  redraw();
+  try{
+    actionNote=(await post("/api/action",body,60000)).done;
+  }catch(error){
+    actionNote=error.message;
+  }
+  acting=false;
+  redraw();
+  tick();
+}
+function actions(...buttons){
+  const n=el("div","choices actions");
+  n.append(...buttons);
+  if(actionNote&&buttons.some(b=>b.dataset.id===actionFor))n.append(el("div","meta",actionNote));
+  return n;
+}
+function renderAsleep(){
+  const box=$("asleep");
+  const sig=JSON.stringify([asleep,armed,acting,actionNote,actionFor,tabs.length>0]);
+  if(box.dataset.sig===sig)return;
+  box.dataset.sig=sig;
+  box.replaceChildren(...asleep.filter(s=>s.closed).map(s=>actionButton("💤 Wake "+s.repo+" ("+s.closed+")",{action:"wake",repo:s.repo})),
+    ...asleep.filter(s=>s.draining).map(s=>el("span",null,s.repo+" is wrapping up "+s.draining)),
+    actionButton("Save sessions",{action:"save"}));
+  if(actionNote&&/"(wake|save)"/.test(actionFor))box.append(el("span",null,actionNote));
+}
 function repoDetail(t){
   const n=el("div","choices");
   n.append(el("div","title",t.id));
@@ -611,6 +662,8 @@ function repoDetail(t){
   };
   choice("Move up",()=>move(t.id,-1));
   choice("Move down",()=>move(t.id,1));
+  n.append(actions(actionButton("Fresh session",{action:"fresh",repo:t.id}),
+    actionButton("Put to sleep",{action:"sleep",repo:t.id},"sleep "+t.id)));
   if(isHidden(t))choice("Keep showing on this phone",()=>setHidden(t.id,false));
   else choice("Hide on this phone",()=>setHidden(t.id,true));
   return n;
@@ -696,6 +749,7 @@ function renderSheet(){
 const linked=()=>location.hash.length>1?{session:decodeURIComponent(location.hash.slice(1))}:null;
 addEventListener("hashchange",()=>{if(linked())show(linked())});
 function show(what){
+  armed=actionNote="";
   if(!what&&location.hash)history.replaceState(null,"",location.pathname);
   selected=what;
   renderSheet();
@@ -753,11 +807,13 @@ function redraw(){
   after.forEach(start=>start());
   reactions.splice(0).forEach(start=>start());
   renderStowed();
+  renderAsleep();
   drawn=true;
   renderSheet();
 }
 function render(data){
   tabs=data.tabs;
+  asleep=data.asleep||[];
   if(!opened)selected=linked();
   opened=true;
   renderNeeds();

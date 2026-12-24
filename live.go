@@ -154,7 +154,7 @@ func apiLive(w http.ResponseWriter, r *http.Request) {
 		tabs[i] = tab
 	}
 	fillSubagentContext(panes)
-	writeJSON(w, 200, map[string]any{"at": now, "tabs": tabs})
+	writeJSON(w, 200, map[string]any{"at": now, "tabs": tabs, "asleep": liveSleepers(openSleepStore())})
 }
 
 func boardFor(todos []Todo) *liveBoard {
