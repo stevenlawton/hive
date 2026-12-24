@@ -23,6 +23,7 @@ type hostStats struct {
 	CPU   *int       `json:"cpu"`
 	Load  float64    `json:"load"`
 	Cores int        `json:"cores"`
+	Core  []*int     `json:"core"`
 	RAM   *hostUsage `json:"ram"`
 	GPU   *hostUsage `json:"gpu"`
 	Disk  *hostUsage `json:"disk"`
@@ -33,7 +34,7 @@ type cpuTimes struct{ busy, total uint64 }
 var hostSample struct {
 	sync.Mutex
 	at    time.Time
-	cpu   cpuTimes
+	cpu   []cpuTimes
 	stats hostStats
 }
 
@@ -54,7 +55,17 @@ func sampleHost() hostStats {
 	s := hostStats{}
 	s.Name, _ = os.Hostname()
 	now := readCPUTimes()
-	s.CPU = cpuPercent(hostSample.cpu, now)
+	for i, t := range now {
+		var pct *int
+		if i < len(hostSample.cpu) {
+			pct = cpuPercent(hostSample.cpu[i], t)
+		}
+		if i == 0 {
+			s.CPU = pct
+		} else {
+			s.Core = append(s.Core, pct)
+		}
+	}
 	load, _ := os.ReadFile("/proc/loadavg")
 	s.Load, s.Cores = parseLoad(string(load)), runtime.NumCPU()
 	mem, _ := os.ReadFile("/proc/meminfo")
@@ -65,26 +76,29 @@ func sampleHost() hostStats {
 	return s
 }
 
-func readCPUTimes() cpuTimes {
+func readCPUTimes() []cpuTimes {
 	data, _ := os.ReadFile("/proc/stat")
 	return parseCPUTimes(string(data))
 }
 
-func parseCPUTimes(stat string) cpuTimes {
-	line, _, _ := strings.Cut(stat, "\n")
-	var t cpuTimes
-	fields := strings.Fields(line)
-	if len(fields) < 9 || fields[0] != "cpu" {
-		return t
-	}
-	for i, f := range fields[1:9] {
-		n, _ := strconv.ParseUint(f, 10, 64)
-		t.total += n
-		if i != 3 && i != 4 {
-			t.busy += n
+func parseCPUTimes(stat string) []cpuTimes {
+	var all []cpuTimes
+	for _, line := range strings.Split(stat, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 9 || !strings.HasPrefix(fields[0], "cpu") {
+			continue
 		}
+		var t cpuTimes
+		for i, f := range fields[1:9] {
+			n, _ := strconv.ParseUint(f, 10, 64)
+			t.total += n
+			if i != 3 && i != 4 {
+				t.busy += n
+			}
+		}
+		all = append(all, t)
 	}
-	return t
+	return all
 }
 
 func cpuPercent(was, now cpuTimes) *int {
