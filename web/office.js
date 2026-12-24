@@ -574,16 +574,6 @@ function renderStowed(){
 
 let messages=[];
 const open=new Set();
-const readAt=()=>+localStorage.getItem("hiveReadAt")||0;
-function renderUnread(){
-  const count=messages.filter(m=>new Date(m.at)>readAt()).length;
-  $("unread").hidden=!count;
-  put($("unread"),String(count));
-}
-function markRead(){
-  if(messages.length)localStorage.setItem("hiveReadAt",String(+new Date(messages[0].at)));
-  renderUnread();
-}
 function messageRow(m){
   const n=el("button","message"+(open.has(m.id)?" open":""));
   n.type="button";
@@ -618,16 +608,9 @@ async function loadMessages(){
   }catch{
     return;
   }
-  renderUnread();
-  if(selected?.feed){
-    markRead();
-    renderFeed();
-  }
+  if(selected?.feed)renderFeed();
 }
-$("feed").onclick=()=>{
-  show({feed:true});
-  markRead();
-};
+$("feed").onclick=()=>show({feed:true});
 function renderSheet(){
   $("sheet").hidden=!selected;
   renderSay();
