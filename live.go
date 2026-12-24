@@ -56,6 +56,7 @@ type liveAgent struct {
 	Tokens     int       `json:"tokens,omitempty"`
 	SubTokens  int       `json:"subTokens,omitempty"`
 	modelID    string
+	ctxWindow  int
 	CostUSD    float64   `json:"costUSD,omitempty"`
 	Model      string    `json:"model,omitempty"`
 	Verdict    string    `json:"verdict,omitempty"`
@@ -147,6 +148,7 @@ func apiLive(w http.ResponseWriter, r *http.Request) {
 			}
 			if s, ok := snapshots[pane.Session]; ok && s.SessionID == meta.SessionID {
 				pane.Agent.CtxPct, pane.Agent.CostUSD = s.CtxPct, s.CostUSD
+				pane.Agent.ctxWindow = s.CtxWindow
 				pane.Agent.Model, pane.Agent.Verdict = s.Model, s.Verdict
 			}
 		}
@@ -229,21 +231,46 @@ func subagentFiles(dir, suffix string) []string {
 	return append(direct, nested...)
 }
 
+func contextWindow(a *liveAgent) int {
+	if a == nil {
+		return 0
+	}
+	if a.ctxWindow > 0 {
+		return a.ctxWindow
+	}
+	if a.CtxPct < 5 || a.CtxTokens <= 0 {
+		return 0
+	}
+	estimate := float64(a.CtxTokens) * 100 / a.CtxPct
+	switch {
+	case estimate < 300_000:
+		return 200_000
+	case estimate < 650_000:
+		return 400_000
+	}
+	return 1_000_000
+}
+
 func fillSubagentContext(panes []*livePane) {
-	windows := map[string]float64{}
+	windows := map[string]int{}
 	for _, p := range panes {
-		if a := p.Agent; a != nil && a.CtxPct >= 5 && a.CtxTokens > 0 {
-			windows[a.modelID] = 200_000
-			if float64(a.CtxTokens)*100/a.CtxPct > 500_000 {
-				windows[a.modelID] = 1_000_000
+		if w := contextWindow(p.Agent); w > 0 {
+			if seen, ok := windows[p.Agent.modelID]; ok && seen != w {
+				w = 0
 			}
+			windows[p.Agent.modelID] = w
 		}
 	}
 	for _, p := range panes {
+		own := contextWindow(p.Agent)
 		for i := range p.Subagents {
 			s := &p.Subagents[i]
-			if w := windows[s.modelID]; w > 0 {
-				s.CtxPct = float64(s.CtxTokens) * 100 / w
+			w := windows[s.modelID]
+			if own > 0 && s.modelID == p.Agent.modelID {
+				w = own
+			}
+			if w > 0 {
+				s.CtxPct = float64(s.CtxTokens) * 100 / float64(w)
 			}
 		}
 	}

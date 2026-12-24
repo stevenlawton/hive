@@ -26,6 +26,12 @@ func requireSessionBus(t *testing.T) {
 			t.Skipf("%s not installed", bin)
 		}
 	}
+	if out, err := exec.Command("gdbus", "call", "--session", "--timeout", "3",
+		"--dest", "org.freedesktop.Notifications",
+		"--object-path", "/org/freedesktop/Notifications",
+		"--method", "org.freedesktop.Notifications.GetServerInformation").CombinedOutput(); err != nil {
+		t.Skipf("no notification service answers: %s", out)
+	}
 }
 
 func TestLiveNotifyReturnsAnID(t *testing.T) {
