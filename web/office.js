@@ -381,7 +381,9 @@ function makeRoom(){
   const n=el("section","room"),wall=el("div","wall"),board=el("button","board");
   board.type="button";
   board.onclick=()=>show({board:n.dataset.key});
-  wall.append(doorway(),el("h2"),el("small"),board);
+  const name=el("h2");
+  name.onclick=()=>show({repo:n.dataset.key});
+  wall.append(doorway(),name,el("small"),board);
   n.append(wall,el("div","bays"),el("div","walkers"));
   return n;
 }
@@ -518,10 +520,126 @@ $("say").onsubmit=async e=>{
   sending=false;
   renderSay();
 };
+const stored=key=>{try{return JSON.parse(localStorage.getItem(key))||[]}catch{return []}};
+const needsYou=t=>t.panes.some(p=>stateOf(p.agent)==="waiting");
+function ordered(){
+  const order=stored("hiveOrder");
+  const rank=t=>{const i=order.indexOf(t.id);return i<0?order.length:i};
+  return [...tabs].sort((a,b)=>rank(a)-rank(b));
+}
+const isHidden=t=>stored("hiveHidden").includes(t.id);
+const visible=()=>ordered().filter(t=>!isHidden(t)||needsYou(t)).sort((a,b)=>needsYou(b)-needsYou(a));
+function setHidden(id,hide){
+  const rest=stored("hiveHidden").filter(x=>x!==id);
+  localStorage.setItem("hiveHidden",JSON.stringify(hide?[...rest,id]:rest));
+  show(null);
+  redraw();
+}
+function move(id,step){
+  const ids=ordered().map(t=>t.id),shown=visible().map(t=>t.id);
+  const other=shown[shown.indexOf(id)+step];
+  if(!other)return;
+  const at=ids.indexOf(id),to=ids.indexOf(other);
+  [ids[at],ids[to]]=[ids[to],ids[at]];
+  localStorage.setItem("hiveOrder",JSON.stringify([...ids,...stored("hiveOrder").filter(x=>!ids.includes(x))]));
+  redraw();
+}
+function repoDetail(t){
+  const n=el("div","choices");
+  n.append(el("div","title",t.id));
+  const choice=(text,act)=>{
+    const b=el("button",null,text);
+    b.type="button";
+    b.onclick=act;
+    n.append(b);
+  };
+  choice("Move up",()=>move(t.id,-1));
+  choice("Move down",()=>move(t.id,1));
+  if(isHidden(t))choice("Keep showing on this phone",()=>setHidden(t.id,false));
+  else choice("Hide on this phone",()=>setHidden(t.id,true));
+  return n;
+}
+function renderStowed(){
+  const away=tabs.filter(t=>isHidden(t)&&!needsYou(t)),box=$("stowed");
+  box.hidden=!away.length;
+  const sig=JSON.stringify(away.map(t=>t.id));
+  if(box.dataset.sig===sig)return;
+  box.dataset.sig=sig;
+  box.replaceChildren(el("span",null,away.length+" hidden:"),...away.map(t=>{
+    const b=el("button",null,"Show "+t.id);
+    b.type="button";
+    b.onclick=()=>setHidden(t.id,false);
+    return b;
+  }));
+}
+
+let messages=[];
+const open=new Set();
+const readAt=()=>+localStorage.getItem("hiveReadAt")||0;
+function renderUnread(){
+  const count=messages.filter(m=>new Date(m.at)>readAt()).length;
+  $("unread").hidden=!count;
+  put($("unread"),String(count));
+}
+function markRead(){
+  if(messages.length)localStorage.setItem("hiveReadAt",String(+new Date(messages[0].at)));
+  renderUnread();
+}
+function messageRow(m){
+  const n=el("button","message"+(open.has(m.id)?" open":""));
+  n.type="button";
+  const head=el("span","head");
+  if(m.key){
+    const face=walker(m.key);
+    face.setAttribute("class","face");
+    head.append(face);
+  }
+  head.append(el("b",null,m.from),el("span","meta",[m.to&&"to "+m.to,m.auto&&"auto-reply",ago(m.at)+" ago"].filter(Boolean).join(" · ")));
+  n.append(head,el("span","words",m.text));
+  if(open.has(m.id)&&m.body)n.append(el("span","more",m.body));
+  n.onclick=()=>{
+    open.has(m.id)?open.delete(m.id):open.add(m.id);
+    renderSheet();
+  };
+  return n;
+}
+function renderFeed(){
+  const sig=JSON.stringify([messages.map(m=>[m.id,ago(m.at),m.from]),[...open]]);
+  if($("detail").dataset.sig===sig)return;
+  const box=$("sheet").querySelector("section"),top=box.scrollTop;
+  $("detail").dataset.sig=sig;
+  $("detail").replaceChildren(el("div","title","Messages"),...(messages.length?messages.map(messageRow):[el("div","empty","No messages yet.")]));
+  box.scrollTop=top;
+}
+async function loadMessages(){
+  try{
+    const r=await fetch("/api/messages",{cache:"no-store",signal:AbortSignal.timeout(8000)});
+    if(!r.ok)return;
+    messages=(await r.json()).messages;
+  }catch{
+    return;
+  }
+  renderUnread();
+  if(selected?.feed){
+    markRead();
+    renderFeed();
+  }
+}
+$("feed").onclick=()=>{
+  show({feed:true});
+  markRead();
+};
 function renderSheet(){
   $("sheet").hidden=!selected;
   renderSay();
   if(!selected)return;
+  if(selected.feed)return renderFeed();
+  delete $("detail").dataset.sig;
+  if(selected.repo){
+    const t=tabs.find(t=>t.id===selected.repo);
+    $("detail").replaceChildren(t?repoDetail(t):el("div","empty","Nothing open here now."));
+    return;
+  }
   if(selected.board){
     const t=tabs.find(t=>t.id===selected.board);
     $("detail").replaceChildren(t&&t.board?boardDetail(t):el("div","empty","Nothing open here now."));
@@ -560,20 +678,24 @@ function renderNeeds(){
   document.title=(waiting.length?"("+waiting.length+") ":"")+"Hive Office";
 }
 
+function redraw(){
+  const office=$("office");
+  office.querySelector(":scope>.empty")?.remove();
+  const walking=drawn&&!document.hidden&&!calm.matches,after=[];
+  sync(office,visible(),t=>t.id,makeRoom,(room,t)=>after.push(updateRoom(room,t,walking)));
+  if(!tabs.length)office.append(el("div","empty","No tabs open in hive."));
+  after.forEach(start=>start());
+  reactions.splice(0).forEach(start=>start());
+  renderStowed();
+  drawn=true;
+  renderSheet();
+}
 function render(data){
   tabs=data.tabs;
   if(!opened)selected=linked();
   opened=true;
   renderNeeds();
-  const office=$("office");
-  office.querySelector(":scope>.empty")?.remove();
-  const walking=drawn&&!document.hidden&&!calm.matches,after=[];
-  sync(office,tabs,t=>t.id,makeRoom,(room,t)=>after.push(updateRoom(room,t,walking)));
-  if(!tabs.length)office.append(el("div","empty","No tabs open in hive."));
-  after.forEach(start=>start());
-  reactions.splice(0).forEach(start=>start());
-  drawn=true;
-  renderSheet();
+  redraw();
 }
 
 let last=0,timer;
@@ -591,6 +713,7 @@ async function tick(){
     $("status").className="lost";
     put($("status"),"Not updating: "+e.message+(last?" (showing "+ago(last)+" old data)":""));
   }
+  loadMessages();
   if(!document.hidden)timer=setTimeout(tick,3000);
 }
 document.addEventListener("visibilitychange",()=>{

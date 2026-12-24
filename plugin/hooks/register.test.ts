@@ -83,3 +83,46 @@ test('the latest tool and words are written for the phone view', async ($, on) =
   expect(activity).toContain('"detail":"Run the tests"')
   expect(activity).toContain('"said":"Running it."')
 })
+
+for (const { name, tool, isError, isWriteBroken, count } of [
+  { name: 'a delivered message is recorded', tool: 'SendMessage', isError: false, isWriteBroken: false, count: 1 },
+  { name: 'a failed send is not recorded', tool: 'SendMessage', isError: true, isWriteBroken: false, count: 0 },
+  { name: 'another tool is not recorded', tool: 'Bash', isError: false, isWriteBroken: false, count: 0 },
+  { name: 'a failing write does not break the session', tool: 'SendMessage', isError: false, isWriteBroken: true, count: 0 },
+]) {
+  test(name, async ($, on) => {
+    const written: Record<string, string> = {}
+    on('env.get', () => ({ value: '/home/x' }))
+    on('session.id', () => ({ value: 's1' }))
+    on('session.start', (_, e) => ({ cwd: e.cwd }))
+    on('clock.now', () => ({ value: 1000 }))
+    on('clock.every', () => ({ value: undefined }))
+    on('fs.exists', () => ({ value: false }))
+    on('fs.write', (_, e) => {
+      if (isWriteBroken && e.path.endsWith('.message.json')) throw new Error('disk full')
+      written[e.path] = e.text
+      return { value: undefined }
+    })
+    on('session.append', (_, e, next) => next(e))
+
+    await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+    await $.session.append({
+      message: {
+        type: 'assistant',
+        role: 'assistant',
+        content: [{ type: 'tool_use', id: 't1', name: tool, input: { to: 'peer', message: 'hello' } }],
+      },
+    })
+    await $.session.append({
+      message: {
+        type: 'user',
+        role: 'user',
+        content: [{ type: 'tool_result', tool_use_id: 't1', content: 'ok', is_error: isError }],
+      },
+    })
+
+    const messages = Object.keys(written).filter(path => path.endsWith('.message.json'))
+    expect(messages.length).toBe(count)
+    if (count) expect(written[messages[0]!]).toContain('"to":"peer"')
+  })
+}

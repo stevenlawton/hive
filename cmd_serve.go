@@ -27,7 +27,7 @@ Binds 0.0.0.0 by default so a tailnet address works.
 
 Sending a message to a Claude needs a device paired with 'hive pair'. Nothing
 else is authenticated: anyone who can reach the port can read the backlog and
-approve or reject work. The network is the only boundary. Do not expose
+the messages between sessions, and approve or reject work. The network is the only boundary. Do not expose
 this to the internet.`
 
 // serveTask is a task as the browser sees it: the store's fields plus the repo
@@ -120,6 +120,7 @@ func newServeMux() http.Handler {
 	mux.Handle("GET /", http.FileServer(http.FS(sub)))
 	mux.HandleFunc("GET /api/backlog", apiBacklog)
 	mux.HandleFunc("GET /api/live", apiLive)
+	mux.HandleFunc("GET /api/messages", apiMessages)
 	mux.HandleFunc("POST /api/pair", apiPair)
 	mux.HandleFunc("POST /api/say", apiSay)
 	mux.HandleFunc("GET /api/needs", apiNeeds)
