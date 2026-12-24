@@ -17,17 +17,26 @@ import (
 
 var sleepMu, actionMu sync.Mutex
 
+type liveAsleep struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Title string `json:"title,omitempty"`
+}
+
 type liveSleeper struct {
-	Repo     string `json:"repo"`
-	Closed   int    `json:"closed"`
-	Draining int    `json:"draining"`
-	Waiting  int    `json:"waiting"`
+	Repo     string       `json:"repo"`
+	Closed   []liveAsleep `json:"closed"`
+	Draining int          `json:"draining"`
+	Waiting  int          `json:"waiting"`
 }
 
 func liveSleepers(store *SleepStore) []liveSleeper {
 	out := []liveSleeper{}
 	for repo, entry := range store.Load() {
-		sleeper := liveSleeper{Repo: repo, Closed: len(entry.Closed), Draining: len(entry.Draining)}
+		sleeper := liveSleeper{Repo: repo, Closed: []liveAsleep{}, Draining: len(entry.Draining)}
+		for _, c := range entry.Closed {
+			sleeper.Closed = append(sleeper.Closed, liveAsleep{ID: sleeperID(c), Name: strings.TrimPrefix(c.Name, "hive-"), Title: c.Title})
+		}
 		for _, d := range entry.Draining {
 			if d.Held == heldOnYou {
 				sleeper.Waiting++
@@ -54,6 +63,36 @@ func botSessions(repos []Repo) map[string]bool {
 		}
 	}
 	return out
+}
+
+func cancelSleep(store *SleepStore, repo string) error {
+	sleepMu.Lock()
+	defer sleepMu.Unlock()
+	all := store.Load()
+	entry := all[repo]
+	if entry == nil {
+		return nil
+	}
+	entry.Draining = nil
+	if len(entry.Closed) == 0 {
+		delete(all, repo)
+	}
+	return store.Save(all)
+}
+
+func sleepChoice(st SavedState, repos []Repo, bots map[string]bool, repo, session string) (string, []SavedSession) {
+	if session != "" {
+		for _, s := range st.Sessions {
+			if r, ok := repoForDir(repos, s.Cwd); ok && s.Name == session {
+				repo = parentRepo(repos, r).DirName
+			}
+		}
+	}
+	targets := sessionsOfRepo(st, repos, repo, bots)
+	if session != "" {
+		targets = slices.DeleteFunc(targets, func(s SavedSession) bool { return s.Name != session })
+	}
+	return repo, targets
 }
 
 func queueSleep(store *SleepStore, repo string, targets []SavedSession) error {
@@ -139,7 +178,7 @@ func apiAction(w http.ResponseWriter, r *http.Request) {
 
 func runAction(a actionRequest) (string, error) {
 	switch a.Action {
-	case "restart", "sleep", "wake", "fresh", "save":
+	case "restart", "sleep", "wake", "cancel", "fresh":
 	default:
 		return "", actionError{400, "unknown action"}
 	}
@@ -191,46 +230,35 @@ func runAction(a actionRequest) (string, error) {
 			return "", err
 		}
 		return strings.TrimSpace(out.String()), nil
-	case "save":
-		st, err := collectState(state)
-		if err != nil {
-			return "", err
-		}
-		if len(st.Sessions) == 0 {
-			return "", fmt.Errorf("no sessions to save")
-		}
-		st = withoutSkipped(cfg, st)
-		if err := state.Record(st); err != nil {
-			return "", err
-		}
-		return fmt.Sprintf("Saved %d sessions.", len(st.Sessions)), nil
 	case "sleep":
 		st, err := collectState(state)
 		if err != nil {
 			return "", err
 		}
 		repos := listedRepos(cfg)
-		targets := sessionsOfRepo(st, repos, a.Repo, botSessions(repos))
+		repo, targets := sleepChoice(st, repos, botSessions(repos), a.Repo, a.Session)
 		if len(targets) == 0 {
-			return "", fmt.Errorf("nothing running in %s to sleep", a.Repo)
+			return "", fmt.Errorf("nothing there to put to sleep")
 		}
-		if err := queueSleep(openSleepStore(), a.Repo, targets); err != nil {
+		if err := queueSleep(openSleepStore(), repo, targets); err != nil {
 			return "", err
 		}
-		return fmt.Sprintf("Putting %d sessions to sleep once they wrap up.", len(targets)), nil
+		return "Going to sleep once it has wrapped up.", nil
+	case "cancel":
+		if err := cancelSleep(openSleepStore(), a.Repo); err != nil {
+			return "", err
+		}
+		return "Sleep cancelled.", nil
 	default:
 		sleepMu.Lock()
 		defer sleepMu.Unlock()
 		running := resumer{sessionDir: sessionsDir(), procDir: "/proc"}.running
-		woken, err := wakeRepo(openSleepStore(), a.Repo, TmuxHasSession, func(s SavedSession) error {
+		woken, err := wakeSessions(openSleepStore(), a.Repo, a.Session, TmuxHasSession, func(s SavedSession) error {
 			return startSaved(cfg, s, running)
 		})
 		if err != nil {
 			return "", err
 		}
-		if woken == 0 {
-			return "Sleep cancelled.", nil
-		}
-		return fmt.Sprintf("Woke %d sessions.", woken), nil
+		return fmt.Sprintf("Resumed %d.", woken), nil
 	}
 }
