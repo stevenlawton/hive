@@ -54,6 +54,7 @@ type liveAgent struct {
 	CostUSD    float64   `json:"costUSD,omitempty"`
 	Model      string    `json:"model,omitempty"`
 	Verdict    string    `json:"verdict,omitempty"`
+	Ping       string    `json:"ping,omitempty"`
 }
 
 type liveSubagent struct {
@@ -114,6 +115,7 @@ func apiLive(w http.ResponseWriter, r *http.Request) {
 	now := time.Now()
 	snapshots := readSessionSnapshots(cfg.Telemetry, now)
 	pids := panePIDs()
+	titles := TmuxPaneTitles()
 	tabs := make([]liveTab, len(*published))
 	for i, tab := range *published {
 		tab.Panes = append([]livePane(nil), tab.Panes...)
@@ -124,6 +126,10 @@ func apiLive(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			pane.Agent, pane.Subagents = describeClaude(meta, claudeProjectsDir(), now)
+			pane.Agent.Title = cmp.Or(titles[pane.Session], pane.Agent.Title)
+			if p, ok := activePing(meta, now); ok {
+				pane.Agent.Ping = p.Text
+			}
 			if s, ok := snapshots[pane.Session]; ok && s.SessionID == meta.SessionID {
 				pane.Agent.CtxPct, pane.Agent.CostUSD = s.CtxPct, s.CostUSD
 				pane.Agent.Model, pane.Agent.Verdict = s.Model, s.Verdict

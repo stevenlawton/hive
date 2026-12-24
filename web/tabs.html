@@ -18,6 +18,12 @@
 <section role="dialog" aria-modal="true" aria-label="Details">
 <button id="close" type="button">Close</button>
 <div id="detail"></div>
+<form id="say" hidden>
+<input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="Pairing code" aria-label="Pairing code">
+<textarea id="text" rows="3" maxlength="8000" aria-label="Reply to this Claude"></textarea>
+<button id="send">Send</button>
+<div id="sayNote" role="status"></div>
+</form>
 </section>
 </div>
 <div id="swarm" class="walkers"></div>

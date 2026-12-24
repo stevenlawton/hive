@@ -20,9 +20,10 @@ func apiNeeds(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pids := panePIDs()
-	needs := needsIn(*published, func(session string) (claudeSessionMeta, bool) {
+	claude := func(session string) (claudeSessionMeta, bool) {
 		return findClaudeUnder(pids[session], sessionsDir())
-	})
+	}
+	needs := addPings(needsIn(*published, claude), *published, claude, pingedSessions(sessionsDir()), time.Now())
 	writeJSON(w, 200, map[string]any{"needs": needs})
 }
 

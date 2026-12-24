@@ -4,7 +4,8 @@ const put=(n,text)=>{if(n.textContent!==text)n.textContent=text};
 const classes=(n,list)=>{for(const [c,on] of Object.entries(list))n.classList.toggle(c,!!on)};
 const ago=t=>{const s=Math.max(0,(Date.now()-new Date(t))/1000);return s<60?Math.round(s)+"s":s<3600?Math.round(s/60)+"m":Math.round(s/3600)+"h"};
 const words={busy:"Working",waiting:"Needs you",shell:"Shell running",idle:"Idle",none:"No Claude"};
-const stateOf=a=>!a?"none":a.waitingFor||a.state==="waiting"?"waiting":words[a.state]?a.state:"other";
+const onDialog=a=>!!(a.waitingFor||a.state==="waiting");
+const stateOf=a=>!a?"none":a.ping||onDialog(a)?"waiting":words[a.state]?a.state:"other";
 const wordFor=a=>words[stateOf(a)]||a.state||"Unknown";
 const isQuiet=s=>s.running&&Date.now()-new Date(s.lastActive)>15*60e3;
 const plural=(n,word)=>n+" "+word+(n===1?"":"s");
@@ -249,9 +250,10 @@ function updateLead(n,p){
   if(was&&was!==state&&lively())reactions.push(()=>react(n,was,state));
   classes(n,{busy:state==="busy",waiting:state==="waiting",shell:state==="shell",idle:state==="idle",none:state==="none",other:state==="other"});
   draw(n,p.session,state,a&&a.ctxPct?a.ctxPct:null);
-  const bubble=!a?"":state==="waiting"?a.waitingFor||"Waiting for you":state==="idle"?"":a.doing||"";
+  const bubble=!a?"":state==="waiting"?a.ping||a.waitingFor||"Waiting for you":state==="idle"?"":a.doing||"";
   const since=a&&state!=="busy"?" "+ago(a.since):"";
-  label(n,bubble,p.label+(p.folded?" (folded)":""),a?wordFor(a)+since:wordFor(a),a&&a.title||"");
+  const name=p.label+(p.folded?" (folded)":""),title=a&&a.title;
+  label(n,bubble,title||name,a?wordFor(a)+since:wordFor(a),title?name:"");
 }
 function updateSub(n,s){
   const quiet=isQuiet(s);
@@ -435,10 +437,12 @@ function boardDetail(t){
 }
 function paneDetail(p){
   const a=p.agent,n=el("div"),row=el("div","row");
-  row.append(el("span","label",p.label+(p.folded?" (folded)":"")),el("span","badge "+stateOf(a),wordFor(a)));
+  const name=p.label+(p.folded?" (folded)":"");
+  row.append(el("span","label",a&&a.title||name),el("span","badge "+stateOf(a),wordFor(a)));
   n.append(row);
   if(!a)return n;
-  if(a.title)n.append(el("div","title",a.title));
+  if(a.title)n.append(el("div","meta",name));
+  if(a.ping)n.append(el("div","doing warn","Ping: "+a.ping));
   if(a.waitingFor)n.append(el("div","doing warn","Waiting on: "+a.waitingFor));
   if(a.doing)n.append(el("div","doing",(a.state==="busy"?"Now: ":"Last: ")+a.doing));
   if(a.said)n.append(el("div","said",a.said.replace(/\*\*|`/g,"")));
@@ -457,9 +461,66 @@ function subDetail(s){
   return n;
 }
 
-let tabs=[],selected=null,drawn=false;
+let tabs=[],selected=null,drawn=false,opened=false;
+const drafts=new Map(),notes=new Map();
+let saying=null,sending=false;
+const key=()=>localStorage.getItem("hiveKey");
+function renderSay(){
+  const pane=selected&&selected.session&&!selected.sub&&tabs.flatMap(t=>t.panes).find(p=>p.session===selected.session);
+  const agent=pane&&pane.agent,form=$("say");
+  form.hidden=!agent;
+  if(!agent)return;
+  if(saying!==pane.session){
+    saying=pane.session;
+    $("text").value=drafts.get(saying)||"";
+  }
+  const paired=!!key(),dialog=onDialog(agent);
+  $("code").hidden=paired;
+  $("text").hidden=!paired||dialog;
+  $("send").hidden=paired&&dialog;
+  $("send").disabled=sending;
+  $("text").placeholder="Reply to "+pane.label;
+  put($("send"),paired?"Send":"Pair this device");
+  put($("sayNote"),!paired?"Run hive pair on your computer to get a code.":dialog?"Claude is waiting on a dialog. Answer it at the desk.":notes.get(saying)||"");
+}
+async function post(path,body){
+  const headers={"Content-Type":"application/json"};
+  if(key())headers.Authorization="Bearer "+key();
+  const r=await fetch(path,{method:"POST",headers,body:JSON.stringify(body),signal:AbortSignal.timeout(12000)});
+  const data=await r.json().catch(()=>({}));
+  if(r.status===401)localStorage.removeItem("hiveKey");
+  if(!r.ok)throw new Error(data.error||r.statusText);
+  return data;
+}
+$("text").oninput=()=>drafts.set(saying,$("text").value);
+$("say").onsubmit=async e=>{
+  e.preventDefault();
+  const session=saying,text=$("text").value.trim();
+  if(sending||key()&&!text)return;
+  sending=true;
+  notes.set(session,"Sending…");
+  renderSay();
+  try{
+    if(!key()){
+      localStorage.setItem("hiveKey",(await post("/api/pair",{code:$("code").value.trim()})).key);
+      $("code").value="";
+      notes.set(session,"Paired.");
+    }else{
+      await post("/api/say",{session,text});
+      drafts.delete(session);
+      if(saying===session)$("text").value="";
+      notes.set(session,"Sent.");
+    }
+  }catch(error){
+    notes.set(session,error.message);
+    if(!key())alert(error.message);
+  }
+  sending=false;
+  renderSay();
+};
 function renderSheet(){
   $("sheet").hidden=!selected;
+  renderSay();
   if(!selected)return;
   if(selected.board){
     const t=tabs.find(t=>t.id===selected.board);
@@ -493,14 +554,16 @@ function renderNeeds(){
     return n;
   },(n,{tab,p})=>{
     put(n.children[0],tab+" · "+p.label+" needs you");
-    put(n.children[1],p.agent.waitingFor?": "+p.agent.waitingFor:"");
+    const why=p.agent.ping||p.agent.waitingFor;
+    put(n.children[1],why?": "+why:"");
   });
   document.title=(waiting.length?"("+waiting.length+") ":"")+"Hive Office";
 }
 
 function render(data){
   tabs=data.tabs;
-  if(!drawn)selected=linked();
+  if(!opened)selected=linked();
+  opened=true;
   renderNeeds();
   const office=$("office");
   office.querySelector(":scope>.empty")?.remove();
