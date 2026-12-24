@@ -388,8 +388,8 @@ func (m *model) startConfiguredRemotes() {
 			continue
 		}
 		rcName := TmuxSessionName(item.repo.DirName, true)
-		if TmuxHasSession(rcName) {
-			continue // already running
+		if TmuxHasSession(rcName) || openSleepStore().sleepingRemote(item.repo.DirName) {
+			continue
 		}
 		if err := TmuxNewSessionWithCmd(rcName, item.repo.Path, claudeCommand("remote-control")); err != nil {
 			continue

@@ -164,6 +164,9 @@ type model struct {
 	// Session checkpoint written by ctrl+space z, offered back on start
 	state *StateStore
 
+	sleeping *SleepStore
+	asleep   map[string]*sleepingRepo
+
 	// Bus state
 	bus          *bus.Bus
 	busCompose   textinput.Model
@@ -263,12 +266,14 @@ func newModel(cfg *Config, cfgPath string) model {
 		cannedStore:     cannedStore,
 		futureStore:     futureStore,
 		state:           stateStore,
+		sleeping:        openSleepStore(),
 		notifier:        newDesktopNotifier(nil),
 		bus:             busClient,
 		busCompose:      busInput,
 		busRt:           busRt,
 		busViewTop:      -1, // start in tail mode
 	}
+	m.asleep = m.sleeping.Load()
 	m.notifier.onClick = pushNotifyClick
 	m.notifier.watchNotificationActions()
 	m.rebuildDisplayOrder()
@@ -354,7 +359,7 @@ func (m *model) rebuildDisplayOrder() {
 			(item.status == statusRemote && TmuxHasSession(TmuxSessionName(item.repo.DirName, false))) ||
 			hasTGPeer[item.repo.DirName]
 		switch {
-		case hasInteractiveTab:
+		case hasInteractiveTab, m.asleep[item.repo.DirName] != nil:
 			parentSection[item.repo.DirName] = 0
 		case item.repo.Favourite:
 			parentSection[item.repo.DirName] = 1
@@ -379,7 +384,7 @@ func (m *model) rebuildDisplayOrder() {
 			(item.status == statusRemote && TmuxHasSession(TmuxSessionName(item.repo.DirName, false))) ||
 			hasTGPeer[item.repo.DirName]
 
-		if hasInteractiveTab {
+		if hasInteractiveTab || m.asleep[item.repo.DirName] != nil {
 			active = append(active, idx)
 			continue
 		}
@@ -599,7 +604,11 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case tickMsg:
+		m.advanceSleep()
 		return m.handleTick()
+	case sleepConfirmedMsg:
+		m.beginSleep(msg.repo)
+		return m, nil
 	case flashRestoreMsg:
 		m.flashing = false
 		return m, nil
@@ -990,9 +999,14 @@ func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if m.promptTelegramPickup() {
 			return m, nil
 		}
+		if m.wakeSelected() {
+			return m, nil
+		}
 		return m, m.openSelected(true)
 	case "shift+enter":
 		return m, m.openSelected(false)
+	case "z":
+		return m, m.toggleSleep()
 	case "r":
 		return m, m.toggleRemote()
 	case "R":
@@ -1065,6 +1079,8 @@ func (m model) handleAction(action string) (tea.Model, tea.Cmd) {
 		return m, m.openSelected(true)
 	case "shift+enter":
 		return m, m.openSelected(false)
+	case "z":
+		return m, m.toggleSleep()
 	case "r":
 		return m, m.toggleRemote()
 	case "R":
