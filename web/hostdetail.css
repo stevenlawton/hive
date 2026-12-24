@@ -1,0 +1,14 @@
+#host{cursor:pointer}
+#hostSheet{width:min(520px,calc(100vw - 24px));max-height:85vh;overflow-y:auto;background:var(--surface);color:var(--ink);
+  border:1px solid var(--line);border-radius:14px;padding:16px}
+#hostSheet::backdrop{background:rgba(0,0,0,.6)}
+#hostSheet h2{margin:0 0 8px;font-size:18px}
+#hostSheet h3{margin:16px 0 4px;font-size:14px;color:var(--muted)}
+#hostSheet p{margin:8px 0;line-height:1.4}
+#hostSheet .row{display:flex;justify-content:space-between;gap:12px;padding:3px 0;font-variant-numeric:tabular-nums}
+#hostSheet .row span{overflow-wrap:anywhere}
+#hostSheet button{min-height:40px;padding:6px 14px;margin:8px 8px 0 0;border-radius:999px;border:1px solid var(--line);background:none;color:inherit;font:inherit}
+#hostSheet button.danger{border-color:var(--wait);color:var(--wait);font-weight:700}
+#hostSheet button.close{float:right;margin:0}
+#hostSheet .failed{color:var(--wait)}
+#hostSheet .done{color:var(--goal)}

@@ -53,7 +53,9 @@ const api = {
     ]
   }),
   '/api/gates': () => ({ gates: [] }),
-  '/api/host': () => ({ name: 'example', cpu: 62, core: [4, 12, 35, 48, 61, 73, 88, 92, 99, 100, 7, 22, 41, 55, 66, 79, 83, 95, 30, 18], load: 14.2, cores: 20, ram: { used: 39e9, total: 82e9 }, gpu: { used: 3e8, total: 5.4e9 }, disk: { used: 34e10, total: 38e10 } })
+  '/api/host': () => ({ name: 'example', cpu: 62, core: [4, 12, 35, 48, 61, 73, 88, 92, 99, 100, 7, 22, 41, 55, 66, 79, 83, 95, 30, 18], load: 14.2, cores: 20, ram: { used: 39e9, total: 82e9 }, gpu: { used: 3e8, total: 5.4e9 }, disk: { used: 34e10, total: 38e10 } }),
+  '/api/host/detail': () => ({ docker: [{ Type: 'Images', Size: '14GB', Reclaimable: '3GB' }], stopped: ['example-container'], goCache: 13 * 2 ** 30, processes: [{ name: 'example', bytes: 2 ** 30 }] }),
+  '/api/clean': () => ({ running: false, failed: false })
 }
 
 ;(async () => {
@@ -83,6 +85,12 @@ const api = {
     await page.waitForTimeout(4000)
     await checkStatus('messages')
     if (!await page.locator('.comms').count()) problems.push('no comms map under Messages')
+    await page.locator('#close').click()
+    await page.locator('#host').click()
+    await page.locator('#hostSheet button', { hasText: 'Docker prune' }).click()
+    await page.waitForTimeout(7000)
+    if (!await page.locator('#hostSheet button.danger').isVisible()) problems.push('the prune confirm step did not stay open')
+    await page.screenshot({ path: shot.replace('.png', '-host.png') })
   } catch (e) {
     problems.push(e.message.split('\n')[0])
   }
