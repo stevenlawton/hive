@@ -499,10 +499,11 @@ function paneDetail(p){
   head(a&&a.title||name,stateOf(a),wordFor(a));
   if(!a)return n;
   if(a.ping)n.append(el("div","doing warn","Ping: "+a.ping));
-  if(a.waitingFor)n.append(el("div","doing warn","Waiting on: "+a.waitingFor));
+  if(popupOpen(a))n.append(...a.popup.map(popupDetail));
+  else if(a.waitingFor)n.append(el("div","doing warn","Waiting on: "+a.waitingFor));
   const said=a.full||(asks(a)?"":a.said);
   if(said)n.append(el("div","said",said.replace(/\*\*|`/g,"")));
-  if(!asks(a)){
+  if(!asks(a)&&!popupOpen(a)){
     if(a.doing)n.append(el("div","doing",(a.state==="busy"?"Now: ":"Last: ")+a.doing));
   }
   n.append(...pursuitDetail(a));
@@ -514,6 +515,18 @@ function paneDetail(p){
     actionButton("Put to sleep",{action:"sleep",session:p.session},"sleep this session"));
   tools.classList.add("pair");
   n.append(facts,tools);
+  return n;
+}
+const popupOpen=a=>!!(a&&a.popup&&onDialog(a));
+function popupDetail(q){
+  const n=el("div","popup"),list=el("ol");
+  q.choices.forEach(c=>{
+    const item=el("li");
+    item.append(el("b",null,c.label));
+    if(c.description)item.append(el("div","meta",c.description));
+    list.append(item);
+  });
+  n.append(el("p",null,q.question),list);
   return n;
 }
 function subDetail(s){
@@ -556,7 +569,7 @@ function renderSay(){
     $("yes").disabled=sending;
   }
   put($("send"),paired?"Send":"Pair this device");
-  put($("sayNote"),!paired?notes.get(saying)||"Run hive pair on your computer to get a code.":dialog?"Claude is waiting on a dialog. Answer it at the desk.":notes.get(saying)||"");
+  put($("sayNote"),!paired?notes.get(saying)||"Run hive pair on your computer to get a code.":dialog?popupOpen(agent)?"Pick one in this session at the desk. The phone can't answer a popup.":"Claude is waiting on a dialog. Answer it at the desk.":notes.get(saying)||"");
 }
 async function post(path,body,wait=12000){
   const headers={"Content-Type":"application/json"};

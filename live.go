@@ -45,18 +45,19 @@ type livePane struct {
 }
 
 type liveAgent struct {
-	State      string    `json:"state"`
-	WaitingFor string    `json:"waitingFor,omitempty"`
-	Title      string    `json:"title,omitempty"`
-	Doing      string    `json:"doing,omitempty"`
-	Said       string    `json:"said,omitempty"`
-	Ask        string    `json:"ask,omitempty"`
-	About      string    `json:"about,omitempty"`
-	Since      time.Time `json:"since"`
-	CtxPct     float64   `json:"ctxPct,omitempty"`
-	CtxTokens  int       `json:"ctxTokens,omitempty"`
-	Tokens     int       `json:"tokens,omitempty"`
-	SubTokens  int       `json:"subTokens,omitempty"`
+	State      string      `json:"state"`
+	WaitingFor string      `json:"waitingFor,omitempty"`
+	Title      string      `json:"title,omitempty"`
+	Doing      string      `json:"doing,omitempty"`
+	Said       string      `json:"said,omitempty"`
+	Popup      []livePopup `json:"popup,omitempty"`
+	Ask        string      `json:"ask,omitempty"`
+	About      string      `json:"about,omitempty"`
+	Since      time.Time   `json:"since"`
+	CtxPct     float64     `json:"ctxPct,omitempty"`
+	CtxTokens  int         `json:"ctxTokens,omitempty"`
+	Tokens     int         `json:"tokens,omitempty"`
+	SubTokens  int         `json:"subTokens,omitempty"`
 	modelID    string
 	ctxWindow  int
 	transcript string
@@ -216,7 +217,11 @@ func describeClaude(meta claudeSessionMeta, projectDir string, now time.Time) (*
 		return agent, nil
 	}
 	agent.transcript = transcripts[0]
-	agent.Doing, agent.Said = modActivity(meta.SessionID, now)
+	var popup []livePopup
+	agent.Doing, agent.Said, popup = modActivity(meta.SessionID, now)
+	if meta.WaitingFor != "" || meta.Status == "waiting" {
+		agent.Popup = popup
+	}
 	if agent.Doing == "" || agent.Said == "" {
 		doing, said, _ := lastActivity(transcripts[0])
 		agent.Doing, agent.Said = cmp.Or(agent.Doing, doing), cmp.Or(agent.Said, said)

@@ -250,6 +250,10 @@ h1::before{animation:turn 7s ease-in-out infinite}
 #yes:disabled{opacity:.5}
 #needs button.asking span{white-space:normal;color:inherit;font-size:14.5px}
 #say:has(#ask:not([hidden])) #send{background:var(--surface);border-color:var(--line)}
+.popup{border-left:5px solid var(--skirt);padding-left:10px;margin-top:8px}
+.popup p{font-size:18px;font-weight:700;line-height:1.35;margin:0 0 6px}
+.popup ol{margin:0;padding-left:20px}
+.popup li{margin-top:6px}
 .facts{margin-top:14px;padding-top:10px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted)}
 .choices.pair{flex-direction:row;flex-wrap:wrap}
 .choices.pair>button{flex:1}

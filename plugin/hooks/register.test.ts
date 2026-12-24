@@ -84,6 +84,36 @@ test('the latest tool and words are written for the phone view', async ($, on) =
   expect(activity).toContain('"said":"Running it."')
 })
 
+test('an open popup is written with its choices, and dropped at the next tool', async ($, on) => {
+  const written: Record<string, string> = {}
+  on('env.get', () => ({ value: '/home/x' }))
+  on('session.id', () => ({ value: 's1' }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('clock.now', () => ({ value: 1000 }))
+  on('clock.every', () => ({ value: undefined }))
+  on('fs.exists', () => ({ value: false }))
+  on('fs.write', (_, e) => {
+    written[e.path] = e.text
+    return { value: undefined }
+  })
+  on('session.append', (_, e, next) => next(e))
+  const use = (name: string, input: Record<string, unknown>) =>
+    $.session.append({
+      message: { type: 'assistant', role: 'assistant', content: [{ type: 'tool_use', id: name, name, input }] },
+    })
+  const activity = () => written['/home/x/.local/state/hive/mod/s1.activity.json']
+
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await use('AskUserQuestion', {
+    questions: [{ question: 'Push it?', options: [{ label: 'Push', description: 'Sends it' }, { label: 'Wait' }] }],
+  })
+  expect(activity()).toContain('"question":"Push it?"')
+  expect(activity()).toContain('"label":"Push","description":"Sends it"')
+
+  await use('Bash', { description: 'Run the tests' })
+  expect(activity()).not.toContain('popup')
+})
+
 for (const { name, tool, isError, isWriteBroken, count } of [
   { name: 'a delivered message is recorded', tool: 'SendMessage', isError: false, isWriteBroken: false, count: 1 },
   { name: 'a failed send is not recorded', tool: 'SendMessage', isError: true, isWriteBroken: false, count: 0 },

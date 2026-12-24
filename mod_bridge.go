@@ -179,27 +179,36 @@ func applyModMeasure(s *SessionSnapshot, now time.Time) bool {
 	return true
 }
 
-func modActivity(id string, now time.Time) (doing, said string) {
+type livePopup struct {
+	Question string `json:"question"`
+	Choices  []struct {
+		Label       string `json:"label"`
+		Description string `json:"description,omitempty"`
+	} `json:"choices"`
+}
+
+func modActivity(id string, now time.Time) (doing, said string, popup []livePopup) {
 	if _, live := readModState(id, now); !live {
-		return "", ""
+		return "", "", nil
 	}
 	data, err := os.ReadFile(filepath.Join(modDir(), id+".activity.json"))
 	if err != nil {
-		return "", ""
+		return "", "", nil
 	}
 	var activity struct {
 		Doing struct {
 			Name   string `json:"name"`
 			Detail string `json:"detail"`
 		} `json:"doing"`
-		Said string `json:"said"`
+		Said  string      `json:"said"`
+		Popup []livePopup `json:"popup"`
 	}
 	if json.Unmarshal(data, &activity) != nil {
-		return "", ""
+		return "", "", nil
 	}
 	doing = activity.Doing.Name
 	if doing != "" && activity.Doing.Detail != "" {
 		doing += ": " + clip(activity.Doing.Detail, liveDescriptionRunes)
 	}
-	return doing, tidyParagraphs(activity.Said)
+	return doing, tidyParagraphs(activity.Said), activity.Popup
 }

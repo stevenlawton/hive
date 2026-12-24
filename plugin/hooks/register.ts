@@ -27,7 +27,8 @@ type Link = {
   beatAt: number
 }
 
-type Activity = { doing?: { name: string; detail: string }; said?: string }
+type Popup = { question: string; choices: { label: string; description?: string }[] }
+type Activity = { doing?: { name: string; detail: string }; said?: string; popup?: Popup[] }
 
 async function publish($: EngineInterface, link: Link) {
   if (link.dir === '') return
@@ -75,12 +76,24 @@ async function tick($: EngineInterface, link: Link) {
   }
 }
 
+function popupOf(input: any): Popup[] | undefined {
+  if (!Array.isArray(input?.questions)) return undefined
+  return input.questions.map((q: any) => ({
+    question: String(q?.question ?? ''),
+    choices: (Array.isArray(q?.options) ? q.options : []).map((o: any) => ({
+      label: String(o?.label ?? ''),
+      description: String(o?.description ?? ''),
+    })),
+  }))
+}
+
 function note(activity: Activity, content: readonly Record<string, any>[]) {
   let isChanged = false
   for (const block of content) {
     if (block.type === 'tool_use') {
       const file = String(block.input?.file_path ?? '').split('/').pop() ?? ''
       activity.doing = { name: String(block.name), detail: String(block.input?.description || file) }
+      activity.popup = block.name === 'AskUserQuestion' ? popupOf(block.input) : undefined
       isChanged = true
     } else if (block.type === 'text' && block.text?.trim()) {
       const said = String(block.text)
