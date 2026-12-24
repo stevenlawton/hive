@@ -2,7 +2,7 @@ const $=id=>document.getElementById(id);
 const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n};
 const put=(n,text)=>{if(n.textContent!==text)n.textContent=text};
 const classes=(n,list)=>{for(const [c,on] of Object.entries(list))n.classList.toggle(c,!!on)};
-const ago=t=>{const s=Math.max(0,(Date.now()-new Date(t))/1000);return s<60?Math.round(s)+"s":s<3600?Math.round(s/60)+"m":Math.round(s/3600)+"h"};
+const ago=t=>{const s=Math.max(0,(Date.now()-new Date(t))/1000);return s<60?Math.round(s)+"s":s<3600?Math.round(s/60)+"m":s<172800?Math.round(s/3600)+"h":Math.round(s/86400)+"d"};
 const words={busy:"Working",waiting:"Needs you",shell:"Shell running",idle:"Idle",none:"No Claude"};
 const onDialog=a=>!!(a.waitingFor||a.state==="waiting");
 const stateOf=a=>!a?"none":a.ping||onDialog(a)?"waiting":words[a.state]?a.state:"other";
@@ -677,18 +677,35 @@ function sleeperRow(title,about,body){
   b.replaceChildren(el("b",null,title),el("span",null,about),el("span","resume","Resume"));
   return b;
 }
+const unfolded=new Set();
+function byRepo(){
+  const repos=new Map();
+  const group=id=>repos.get(id)||repos.set(id,{asleep:[],old:[]}).get(id);
+  for(const s of asleep)for(const c of s.closed)group(s.repo).asleep.push(c);
+  for(const c of old||[])group(c.repo).old.push(c);
+  return repos;
+}
+function repoFold(id,group){
+  const open=unfolded.has(id),count=group.asleep.length+group.old.length;
+  const head=el("button","fold",(open?"▾ ":"▸ ")+id);
+  head.type="button";
+  head.append(el("span",null,[group.asleep.length&&"💤 "+group.asleep.length,count+(count===1?" session":" sessions")].filter(Boolean).join(" · ")));
+  head.onclick=()=>{
+    open?unfolded.delete(id):unfolded.add(id);
+    renderSheet();
+  };
+  if(!open)return [head];
+  const rows=[head,...group.asleep.map(c=>sleeperRow("💤 "+(c.title||c.name),"put to sleep · "+c.name,{action:"wake",repo:id,session:c.id}))];
+  if(group.asleep.length>1)rows.push(actionButton("Resume all "+id,{action:"wake",repo:id}));
+  return [...rows,...group.old.map(c=>sleeperRow(c.title,[c.where,ago(c.last)+" ago"].filter(Boolean).join(" · "),{action:"resume",session:c.id}))];
+}
 function oldDetail(){
   const n=el("div","sleepers");
   n.append(el("div","title","Sleeping"));
   if(actionNote&&/"(wake|resume)"/.test(actionFor))n.append(el("div","meta",actionNote));
-  for(const s of asleep){
-    for(const c of s.closed)n.append(sleeperRow("💤 "+(c.title||c.name),"put to sleep · "+s.repo+" · "+c.name,{action:"wake",repo:s.repo,session:c.id}));
-    if(s.closed.length>1)n.append(actionButton("Resume all "+s.repo,{action:"wake",repo:s.repo}));
-  }
-  n.append(el("div","title","Old sessions"));
   if(oldError)n.append(el("div","meta warn",oldError));
   else if(!old)n.append(el("div","empty","Looking…"));
-  else for(const c of old)n.append(sleeperRow(c.title,c.repo+" · "+ago(c.last)+" ago",{action:"resume",session:c.id}));
+  for(const [id,group] of byRepo())n.append(...repoFold(id,group));
   return n;
 }
 $("old").onclick=()=>{

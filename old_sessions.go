@@ -14,12 +14,16 @@ import (
 	"time"
 )
 
-const oldSessionsShown = 40
+const (
+	oldPerRepo = 10
+	oldMaxAge  = 30 * 24 * time.Hour
+)
 
 type oldSession struct {
 	ID    string    `json:"id"`
 	Title string    `json:"title"`
 	Repo  string    `json:"repo"`
+	Where string    `json:"where,omitempty"`
 	Last  time.Time `json:"last"`
 }
 
@@ -86,7 +90,7 @@ func peekConversation(path string, info os.FileInfo) (conversation, error) {
 	return c, nil
 }
 
-func oldSessions(r resumer, sleeping *SleepStore, limit int) []oldSession {
+func oldSessions(r resumer, sleeping *SleepStore, perRepo int) []oldSession {
 	oldMu.Lock()
 	defer oldMu.Unlock()
 	paths, _ := filepath.Glob(filepath.Join(r.projectDir, "*", "*.jsonl"))
@@ -101,8 +105,9 @@ func oldSessions(r resumer, sleeping *SleepStore, limit int) []oldSession {
 
 	repos := listedRepos(r.cfg)
 	out := []oldSession{}
+	taken := map[string]int{}
 	for _, p := range paths {
-		if len(out) == limit {
+		if time.Since(infos[p].ModTime()) > oldMaxAge {
 			break
 		}
 		c, err := cachedConversation(p, infos[p])
@@ -116,7 +121,12 @@ func oldSessions(r resumer, sleeping *SleepStore, limit int) []oldSession {
 		if up, err := r.running(c.ID); up || err != nil || sleeping.asleep(SavedSession{ClaudeID: c.ID}) {
 			continue
 		}
-		out = append(out, oldSession{ID: c.ID, Title: c.Title, Repo: repo.DirName, Last: c.LastUsed})
+		parent := parentRepo(repos, repo).DirName
+		if taken[parent] == perRepo {
+			continue
+		}
+		taken[parent]++
+		out = append(out, oldSession{ID: c.ID, Title: c.Title, Repo: parent, Where: repo.WorktreeBranch, Last: c.LastUsed})
 	}
 	return out
 }
@@ -127,5 +137,5 @@ func apiSessions(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, 500, map[string]string{"error": err.Error()})
 		return
 	}
-	writeJSON(w, 200, map[string]any{"sessions": oldSessions(newResumer(cfg, io.Discard), openSleepStore(), oldSessionsShown)})
+	writeJSON(w, 200, map[string]any{"sessions": oldSessions(newResumer(cfg, io.Discard), openSleepStore(), oldPerRepo)})
 }
