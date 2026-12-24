@@ -1,0 +1,91 @@
+#!/usr/bin/env node
+const fs = require('fs')
+const path = require('path')
+const { execSync } = require('child_process')
+
+function playwright () {
+  const global = execSync('npm root -g').toString().trim()
+  for (const name of [process.env.PLAYWRIGHT_CORE, 'playwright-core', path.join(global, '@playwright/mcp/node_modules/playwright-core'), path.join(global, 'playwright-core')]) {
+    try { if (name) return require(name) } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e }
+  }
+  console.error('officecheck: playwright-core not found; set PLAYWRIGHT_CORE to its folder')
+  process.exit(2)
+}
+
+async function launch (chromium) {
+  try { return await chromium.launch() } catch (e) {
+    const cache = path.join(require('os').homedir(), '.cache/ms-playwright')
+    const newest = (fs.existsSync(cache) ? fs.readdirSync(cache) : [])
+      .filter(d => d.startsWith('chromium_headless_shell-'))
+      .sort((a, b) => Number(b.split('-')[1]) - Number(a.split('-')[1]))
+      .map(d => path.join(cache, d, 'chrome-headless-shell-linux64/chrome-headless-shell'))
+      .find(fs.existsSync)
+    if (newest) return chromium.launch({ executablePath: newest })
+    console.error('officecheck: no browser to run: ' + e.message.split('\n')[0])
+    process.exit(2)
+  }
+}
+
+const web = path.join(__dirname, '..', 'web')
+const shot = process.argv[2] || path.join(require('os').tmpdir(), 'officecheck.png')
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' }
+const ago = seconds => new Date(Date.now() - seconds * 1000).toISOString()
+const agent = (title, state) => ({ title, state, since: ago(90), doing: 'Bash: run the tests', ctxPct: 30, ctxTokens: 120000, tokens: 2000000 })
+const subagent = (id, running) => ({ id, type: 'general-purpose', description: 'Example subagent ' + id, running, doing: 'Read: a file', lastActive: ago(5), ctxPct: 40, ctxTokens: 80000, tokens: 1000000 })
+const api = {
+  '/api/live': () => ({
+    asleep: [],
+    at: ago(0),
+    tabs: [{
+      id: 'example',
+      active: true,
+      board: { open: 2, tasks: [{ subject: 'An example task', claimed: true }, { subject: 'Another one', claimed: false }] },
+      panes: [
+        { session: 'hive-example', label: 'example', agent: agent('EXAMPLE sender', 'busy'), subagents: [subagent('one', true), subagent('two', false)] },
+        { session: 'hive-example-wt-other', label: 'wt:other', agent: agent('EXAMPLE receiver', 'idle') }
+      ]
+    }]
+  }),
+  '/api/messages': () => ({
+    messages: [
+      { id: 'one', from: 'EXAMPLE sender', key: 'hive-example', to: 'EXAMPLE receiver', toKey: 'hive-example-wt-other', at: ago(5), text: 'An example message long enough to wrap onto a second line of the bubble.' },
+      { id: 'two', from: 'EXAMPLE receiver', key: 'hive-example-wt-other', at: ago(30), text: 'An example post to everyone' }
+    ]
+  }),
+  '/api/gates': () => ({ gates: [] })
+}
+
+;(async () => {
+  const browser = await launch(playwright().chromium)
+  const page = await browser.newPage({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 2, colorScheme: 'dark' })
+  const problems = []
+  page.on('pageerror', e => problems.push('script error: ' + e.message))
+  await page.route('**/*', route => {
+    const { pathname } = new URL(route.request().url())
+    if (api[pathname]) return route.fulfill({ json: api[pathname]() })
+    const file = path.join(web, pathname)
+    if (!fs.existsSync(file)) return route.fulfill({ status: 404, body: '' })
+    route.fulfill({ contentType: types[path.extname(file)], body: fs.readFileSync(file) })
+  })
+  const checkStatus = async when => {
+    const status = await page.locator('#status').evaluate(n => ({ lost: n.classList.contains('lost'), text: n.textContent }))
+    if (status.lost || !status.text.startsWith('Updated')) problems.push(when + ': ' + (status.text || 'the page never updated'))
+  }
+  try {
+    await page.goto('http://office.test/tabs.html')
+    await page.waitForTimeout(8000)
+    await checkStatus('office')
+    if (!await page.locator('.say').count()) problems.push('no speech bubble for a new message')
+    await page.screenshot({ path: shot, fullPage: true })
+    await page.locator('#feed').click()
+    await page.waitForTimeout(4000)
+    await checkStatus('messages')
+    if (!await page.locator('.comms').count()) problems.push('no comms map under Messages')
+  } catch (e) {
+    problems.push(e.message.split('\n')[0])
+  }
+  await browser.close()
+  problems.forEach(p => console.error('officecheck: ' + p))
+  console.log(problems.length ? 'officecheck failed' : 'officecheck ok, screenshot ' + shot)
+  process.exit(problems.length ? 1 : 0)
+})()
