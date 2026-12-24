@@ -27,6 +27,12 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "todo" {
 		os.Exit(runTodoCmd(os.Args[2:]))
 	}
+	if len(os.Args) > 1 && os.Args[1] == "ping" {
+		os.Exit(runPingCmd(os.Args[2:]))
+	}
+	if len(os.Args) > 1 && os.Args[1] == "pair" {
+		os.Exit(runPairCmd(os.Args[2:]))
+	}
 	if len(os.Args) > 1 && os.Args[1] == "serve" {
 		os.Exit(runServeCmd(os.Args[2:]))
 	}
