@@ -237,3 +237,11 @@ h1::before{animation:turn 7s ease-in-out infinite}
   .sub.stuck .plate .state{display:block;color:var(--wait)}
   .done{align-self:flex-start;margin-left:86px}
 }
+.has-bar header{display:none}
+#ask{border-left:5px solid var(--skirt);padding-left:10px}
+#question{font-size:18px;font-weight:700;line-height:1.35;margin:0 0 6px}
+#about{font-size:14px;color:var(--muted);margin:0 0 8px}
+#about:empty{display:none}
+#yes{width:100%;min-height:48px;background:var(--wall);border:2px solid var(--skirt);border-radius:99px;font-weight:700;font-size:16px}
+#yes:disabled{opacity:.5}
+#needs button.asking span{white-space:normal;color:inherit;font-size:14.5px}
