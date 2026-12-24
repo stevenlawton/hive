@@ -481,7 +481,7 @@ function renderSay(){
   $("text").hidden=!paired||dialog;
   $("send").hidden=paired&&dialog;
   $("send").disabled=sending;
-  $("text").placeholder="Reply to "+pane.label;
+  $("text").placeholder="Reply to "+(agent.title||pane.label);
   put($("send"),paired?"Send":"Pair this device");
   put($("sayNote"),!paired?notes.get(saying)||"Run hive pair on your computer to get a code.":dialog?"Claude is waiting on a dialog. Answer it at the desk.":notes.get(saying)||"");
 }
