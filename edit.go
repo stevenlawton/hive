@@ -96,6 +96,7 @@ func (m *model) saveEditPanel() {
 		}
 		item.repo.Color = color
 		item.repo.Description = desc
+		m.pullRemoteFlags()
 		item.repo.Yolo = m.editToggles[0]
 		item.repo.Remote = m.editToggles[1]
 		item.repo.Favourite = m.editToggles[2]

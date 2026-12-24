@@ -506,7 +506,8 @@ function paneDetail(p){
   if(a.doing)n.append(el("div","doing",(a.state==="busy"?"Now: ":"Last: ")+a.doing));
   if(a.said)n.append(el("div","said",a.said.replace(/\*\*|`/g,"")));
   n.append(el("div","meta",[wordFor(a).toLowerCase()+" for "+ago(a.since),a.model,a.ctxPct&&Math.round(a.ctxPct)+"% context",a.tokens&&amount(a.tokens+(a.subTokens||0))+" tokens burned"+(a.subTokens?" ("+amount(a.subTokens)+" by subagents)":""),a.costUSD&&"$"+a.costUSD.toFixed(2)].filter(Boolean).join(" · ")));
-  n.append(actions(actionButton("Restart Claude",{action:"restart",session:p.session},"restart")));
+  n.append(actions(actionButton("Restart Claude",{action:"restart",session:p.session},"restart"),
+    actionButton("Put to sleep",{action:"sleep",session:p.session},"sleep this session")));
   (p.subagents||[]).forEach(s=>n.append(subDetail(s)));
   return n;
 }
@@ -643,14 +644,24 @@ function actions(...buttons){
 }
 function renderAsleep(){
   const box=$("asleep");
-  const sig=JSON.stringify([asleep,armed,acting,actionNote,actionFor,tabs.length>0]);
+  const sig=JSON.stringify([asleep,armed,acting,actionNote,actionFor]);
   if(box.dataset.sig===sig)return;
   box.dataset.sig=sig;
-  box.replaceChildren(...asleep.filter(s=>s.closed&&!s.draining).map(s=>actionButton("💤 Wake "+s.repo+" ("+s.closed+")",{action:"wake",repo:s.repo})),
-    ...asleep.filter(s=>s.draining).flatMap(s=>[el("span",s.waiting?"warn":null,s.repo+" is wrapping up "+s.draining+(s.waiting?", "+s.waiting+" waiting on you":"")),
-      actionButton("Cancel sleep "+s.repo,{action:"wake",repo:s.repo})]),
-    actionButton("Save sessions",{action:"save"}));
-  if(actionNote&&/"(wake|save)"/.test(actionFor))box.append(el("span",null,actionNote));
+  const rows=[];
+  for(const s of asleep){
+    if(s.draining)rows.push(el("span",s.waiting?"warn":null,s.repo+" is wrapping up "+s.draining+(s.waiting?", "+s.waiting+" waiting on you":"")),
+      actionButton("Cancel sleep "+s.repo,{action:"cancel",repo:s.repo}));
+    for(const c of s.closed){
+      const b=actionButton("",{action:"wake",repo:s.repo,session:c.id});
+      b.className="sleeper";
+      b.replaceChildren(el("b",null,"💤 "+(c.title||c.name)),el("span",null,s.repo+" · "+c.name),el("span","resume","Resume"));
+      rows.push(b);
+    }
+    if(s.closed.length>1)rows.push(actionButton("Resume all "+s.repo,{action:"wake",repo:s.repo}));
+  }
+  if(rows.length)rows.unshift(el("h2",null,"Asleep"));
+  if(actionNote&&/"(wake|cancel)"/.test(actionFor))rows.push(el("span",null,actionNote));
+  box.replaceChildren(...rows);
 }
 function repoDetail(t){
   const n=el("div","choices");
@@ -664,7 +675,10 @@ function repoDetail(t){
   choice("Move up",()=>move(t.id,-1));
   choice("Move down",()=>move(t.id,1));
   n.append(actions(actionButton("Fresh session",{action:"fresh",repo:t.id}),
-    actionButton("Put to sleep",{action:"sleep",repo:t.id},"sleep "+t.id)));
+    actionButton("Sleep all of "+t.id,{action:"sleep",repo:t.id},"sleep "+t.id)));
+  n.append(el("div","meta","Claude app sessions: "+(t.remote?"on":"off")),actions(actionButton(t.remote?"Stop taking sessions from the Claude app":"Take new sessions from the Claude app",
+    {action:"remote",repo:t.id,on:!t.remote},t.remote&&"stop")));
+  if(actionNote&&actionFor.startsWith(JSON.stringify({action:"remote",repo:t.id}).slice(0,-1)+","))n.append(el("div","meta",actionNote));
   if(isHidden(t))choice("Keep showing on this phone",()=>setHidden(t.id,false));
   else choice("Hide on this phone",()=>setHidden(t.id,true));
   return n;

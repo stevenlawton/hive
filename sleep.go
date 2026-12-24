@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -77,7 +78,11 @@ func (s *SleepStore) Save(repos map[string]*sleepingRepo) error {
 func (s *SleepStore) asleep(saved SavedSession) bool {
 	for _, repo := range s.Load() {
 		for _, c := range repo.Closed {
-			if c.Name == saved.Name || (c.ClaudeID != "" && c.ClaudeID == saved.ClaudeID) {
+			if c.ClaudeID != "" && saved.ClaudeID != "" {
+				if c.ClaudeID == saved.ClaudeID {
+					return true
+				}
+			} else if c.Name == saved.Name {
 				return true
 			}
 		}
@@ -209,14 +214,30 @@ func drainRepo(store *SleepStore, repo string, ops sleepOps, now time.Time) ([]s
 	return closed, store.Save(all)
 }
 
+func sleeperID(s SavedSession) string { return cmp.Or(s.ClaudeID, s.Name) }
+
 func wakeRepo(store *SleepStore, repo string, has func(string) bool, start func(SavedSession) error) (int, error) {
+	return wakeSessions(store, repo, "", has, start)
+}
+
+func wakeSessions(store *SleepStore, repo, only string, has func(string) bool, start func(SavedSession) error) (int, error) {
 	all := store.Load()
 	entry := all[repo]
 	if entry == nil {
 		return 0, nil
 	}
-	closed := entry.Closed
-	entry.Draining, entry.Closed = nil, nil
+	var closed, stay []SavedSession
+	for _, s := range entry.Closed {
+		if only == "" || sleeperID(s) == only {
+			closed = append(closed, s)
+		} else {
+			stay = append(stay, s)
+		}
+	}
+	if only == "" {
+		entry.Draining = nil
+	}
+	entry.Closed = stay
 	var failed []string
 	woken := 0
 	for i, s := range closed {
@@ -241,7 +262,7 @@ func wakeRepo(store *SleepStore, repo string, has func(string) bool, start func(
 		}
 		woken++
 	}
-	if len(entry.Closed) == 0 {
+	if len(entry.Closed) == 0 && len(entry.Draining) == 0 {
 		delete(all, repo)
 	}
 	if err := store.Save(all); err != nil {

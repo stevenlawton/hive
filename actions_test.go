@@ -21,7 +21,7 @@ func TestAPIActionNeedsPairing(t *testing.T) {
 		apiAction(w, r)
 		return w.Code
 	}
-	if code := post("", `{"action":"save"}`); code != 401 {
+	if code := post("", `{"action":"wake"}`); code != 401 {
 		t.Fatalf("unpaired got %d", code)
 	}
 	code, err := newPairCode(time.Now())
@@ -33,7 +33,7 @@ func TestAPIActionNeedsPairing(t *testing.T) {
 		t.Fatal(err)
 	}
 	for body, want := range map[string]int{
-		`{"action":"kill"}`:                        400,
+		`{"action":"save"}`:                        400,
 		`{"action":"restart","session":"hive-no"}`: 404,
 		`{"action":"fresh","repo":"nope"}`:         404,
 	} {
@@ -70,5 +70,37 @@ func TestSleepLeavesBotDrivenSessions(t *testing.T) {
 	got := botSessions([]Repo{{DirName: "demo"}, {DirName: "idle"}})
 	if len(got) != 1 || !got[TmuxSessionName("demo", true)] {
 		t.Fatalf("got %v", got)
+	}
+}
+
+func TestSleepAndWakeOneSession(t *testing.T) {
+	store := newSleepStore(t.TempDir())
+	all := map[string]*sleepingRepo{"a": {
+		Closed:   []SavedSession{{Name: "hive-a", ClaudeID: "one"}, {Name: "hive-a+2", ClaudeID: "two"}},
+		Draining: []drainingSession{{Name: "hive-a+3"}},
+	}}
+	if err := store.Save(all); err != nil {
+		t.Fatal(err)
+	}
+	var started []string
+	woken, err := wakeSessions(store, "a", "two", func(string) bool { return false }, func(s SavedSession) error {
+		started = append(started, s.Name)
+		return nil
+	})
+	if err != nil || woken != 1 || started[0] != "hive-a+2" {
+		t.Fatalf("woken %d %v %v", woken, started, err)
+	}
+	left := store.Load()["a"]
+	if len(left.Closed) != 1 || len(left.Draining) != 1 {
+		t.Fatalf("left %+v", left)
+	}
+	if store.asleep(SavedSession{Name: "hive-a", ClaudeID: "new"}) {
+		t.Fatal("a new conversation reusing the name counts as asleep")
+	}
+	if err := cancelSleep(store, "a"); err != nil {
+		t.Fatal(err)
+	}
+	if left = store.Load()["a"]; len(left.Closed) != 1 || len(left.Draining) != 0 {
+		t.Fatalf("cancel left %+v", left)
 	}
 }
