@@ -74,14 +74,17 @@ func peekConversation(path string, info os.FileInfo) (conversation, error) {
 	}
 	projectDir := filepath.Base(filepath.Dir(path))
 	var aiTitle, customTitle string
+	sawEntry := false
 	for _, raw := range bytes.Split(data, []byte("\n")) {
+		wanted := c.CWD == "" || !sawEntry || bytes.Contains(raw, []byte(`Title"`))
 		var line transcriptLine
-		if json.Unmarshal(raw, &line) != nil {
+		if !wanted || json.Unmarshal(raw, &line) != nil {
 			continue
 		}
 		if c.CWD == "" && line.CWD != "" && projectDirName(line.CWD) == projectDir {
 			c.CWD = line.CWD
 		}
+		sawEntry = sawEntry || line.Entrypoint != ""
 		c.headless = c.headless || strings.HasPrefix(line.Entrypoint, "sdk")
 		aiTitle = cmp.Or(line.AITitle, aiTitle)
 		customTitle = cmp.Or(line.CustomTitle, customTitle)
@@ -106,6 +109,19 @@ func oldSessions(r resumer, sleeping *SleepStore, perRepo int) []oldSession {
 	repos := listedRepos(r.cfg)
 	out := []oldSession{}
 	taken := map[string]int{}
+	found := map[string]*Repo{}
+	repoOf := func(dir string) *Repo {
+		repo, seen := found[dir]
+		if !seen {
+			if fi, err := os.Stat(dir); err == nil && fi.IsDir() {
+				if r, ok := repoForDir(repos, dir); ok {
+					repo = &r
+				}
+			}
+			found[dir] = repo
+		}
+		return repo
+	}
 	for _, p := range paths {
 		if time.Since(infos[p].ModTime()) > oldMaxAge {
 			break
@@ -114,14 +130,14 @@ func oldSessions(r resumer, sleeping *SleepStore, perRepo int) []oldSession {
 		if err != nil || c.headless || c.Title == "(untitled)" || c.CWD == "" {
 			continue
 		}
-		repo, ok := repoForDir(repos, c.CWD)
-		if fi, err := os.Stat(c.CWD); !ok || err != nil || !fi.IsDir() {
+		repo := repoOf(c.CWD)
+		if repo == nil {
 			continue
 		}
 		if up, err := r.running(c.ID); up || err != nil || sleeping.asleep(SavedSession{ClaudeID: c.ID}) {
 			continue
 		}
-		parent := parentRepo(repos, repo).DirName
+		parent := parentRepo(repos, *repo).DirName
 		if taken[parent] == perRepo {
 			continue
 		}
