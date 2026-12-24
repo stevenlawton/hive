@@ -20,6 +20,7 @@ type liveTab struct {
 	Active   bool       `json:"active"`
 	Panes    []livePane `json:"panes"`
 	Board    *liveBoard `json:"board,omitempty"`
+	Remote   bool       `json:"remote"`
 	repoPath string
 }
 
@@ -132,6 +133,7 @@ func apiLive(w http.ResponseWriter, r *http.Request) {
 	var panes []*livePane
 	for i, tab := range *published {
 		tab.Panes = append([]livePane(nil), tab.Panes...)
+		tab.Remote = cfg.Workspaces[tab.ID].Remote
 		for j := range tab.Panes {
 			pane := &tab.Panes[j]
 			panes = append(panes, pane)

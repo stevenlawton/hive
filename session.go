@@ -401,6 +401,7 @@ func (m *model) startConfiguredRemotes() {
 }
 
 func (m *model) toggleRemoteFlag() {
+	m.pullRemoteFlags()
 	item := m.selectedItem()
 	if item == nil || item.repo.IsScratch || item.repo.IsConnector || item.isTGSession || item.isExtraSession {
 		return
@@ -432,6 +433,7 @@ func (m *model) toggleRemoteFlag() {
 }
 
 func (m *model) toggleFavouriteFlag() {
+	m.pullRemoteFlags()
 	item := m.selectedItem()
 	if item == nil || item.repo.IsScratch || item.repo.IsConnector || item.isTGSession || item.isExtraSession {
 		return
@@ -450,6 +452,7 @@ func (m *model) toggleFavouriteFlag() {
 }
 
 func (m *model) toggleYoloFlag() {
+	m.pullRemoteFlags()
 	item := m.selectedItem()
 	if item == nil || item.repo.IsScratch || item.repo.IsConnector || item.isTGSession || item.isExtraSession {
 		return

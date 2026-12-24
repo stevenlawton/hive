@@ -143,6 +143,7 @@ type actionRequest struct {
 	Action  string `json:"action"`
 	Session string `json:"session"`
 	Repo    string `json:"repo"`
+	On      bool   `json:"on"`
 }
 
 type actionError struct {
@@ -178,7 +179,7 @@ func apiAction(w http.ResponseWriter, r *http.Request) {
 
 func runAction(a actionRequest) (string, error) {
 	switch a.Action {
-	case "restart", "sleep", "wake", "cancel", "fresh":
+	case "restart", "sleep", "wake", "cancel", "fresh", "remote":
 	default:
 		return "", actionError{400, "unknown action"}
 	}
@@ -214,6 +215,8 @@ func runAction(a actionRequest) (string, error) {
 		return "", actionError{500, err.Error()}
 	}
 	switch a.Action {
+	case "remote":
+		return toggleRemote(cfg, filepath.Join(home, ".config", "hive", "config.yaml"), a.Repo, a.On)
 	case "restart":
 		for repo := range cfg.ActiveConnectors {
 			if a.Session == TmuxSessionName(repo, false) {
