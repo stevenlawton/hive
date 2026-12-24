@@ -91,6 +91,37 @@ const api = {
     await page.waitForTimeout(7000)
     if (!await page.locator('#hostSheet button.danger').isVisible()) problems.push('the prune confirm step did not stay open')
     await page.screenshot({ path: shot.replace('.png', '-host.png') })
+    const back = async (what, locator) => {
+      await page.evaluate(() => history.back())
+      await page.waitForTimeout(400)
+      if (await page.locator(locator).isVisible()) problems.push('back did not close ' + what)
+      if (!page.url().includes('/tabs.html')) problems.push('back left the page from ' + what)
+    }
+    const spent = async what => {
+      await page.waitForTimeout(400)
+      if (await page.evaluate(() => history.state)) problems.push(what + ' left a history entry behind')
+    }
+    await back('the host panel', '#hostSheet')
+    await page.locator('#feed').click()
+    await back('Messages', '#sheet')
+    await page.locator('#feed').click()
+    await page.locator('#close').click()
+    await spent('Close')
+    await page.locator('#feed').click()
+    await page.locator('#usage').evaluate(n => n.click())
+    await back('the second panel in one swipe', '#sheet')
+    await page.locator('#host').click()
+    await page.locator('#hostSheet .close').click()
+    await spent('closing the host panel')
+    await page.goto('about:blank')
+    await page.goto('http://office.test/tabs.html#hive-example')
+    await page.waitForTimeout(4000)
+    if (!await page.locator('#sheet').isVisible()) problems.push('a notification link did not open its session')
+    await back('a session opened from a notification', '#sheet')
+    await page.evaluate(() => { location.hash = 'hive-example' })
+    await page.waitForTimeout(400)
+    if (!await page.locator('#sheet').isVisible()) problems.push('a second notification link did not open its session')
+    await back('a session opened from a second notification', '#sheet')
   } catch (e) {
     problems.push(e.message.split('\n')[0])
   }

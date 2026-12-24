@@ -300,8 +300,10 @@ async function openReader(id){
     `${t.id} · ${p.path||""} · ${p.lines} lines · ${p.hash}`;
   document.getElementById("reader").classList.add("open");
   document.body.style.overflow="hidden";
+  if(!history.state?.reader)history.pushState({reader:true},"");
   renderReader();document.getElementById("reader").scrollTop=0}
 function closeReader(){openPlan=null;composing=null;
+  if(history.state?.reader)history.back();
   document.getElementById("reader").classList.remove("open");
   document.body.style.overflow="";draw()}
 
@@ -339,3 +341,4 @@ document.addEventListener("keydown",e=>{
     e.preventDefault();e.target.click()}});
 document.getElementById("q").addEventListener("input",e=>{q=e.target.value.toLowerCase();renderRepos()});
 load();
+addEventListener("popstate",()=>{if(openPlan&&!history.state?.reader)closeReader()});
