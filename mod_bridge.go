@@ -178,3 +178,28 @@ func applyModMeasure(s *SessionSnapshot, now time.Time) bool {
 	s.CapturedAt = time.UnixMilli(state.MeasuredAt)
 	return true
 }
+
+func modActivity(id string, now time.Time) (doing, said string) {
+	if _, live := readModState(id, now); !live {
+		return "", ""
+	}
+	data, err := os.ReadFile(filepath.Join(modDir(), id+".activity.json"))
+	if err != nil {
+		return "", ""
+	}
+	var activity struct {
+		Doing struct {
+			Name   string `json:"name"`
+			Detail string `json:"detail"`
+		} `json:"doing"`
+		Said string `json:"said"`
+	}
+	if json.Unmarshal(data, &activity) != nil {
+		return "", ""
+	}
+	doing = activity.Doing.Name
+	if doing != "" && activity.Doing.Detail != "" {
+		doing += ": " + clip(activity.Doing.Detail, liveDescriptionRunes)
+	}
+	return doing, clip(activity.Said, liveSaidRunes)
+}
