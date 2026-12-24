@@ -62,12 +62,21 @@ func runResumeCmd(args []string) int {
 		fmt.Fprintf(os.Stderr, "hive resume: %v\n", err)
 		return 1
 	}
-	r := resumer{
+	r := newResumer(cfg, os.Stdout)
+	if err := r.resume(args[0], dir); err != nil {
+		fmt.Fprintf(os.Stderr, "hive resume: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+func newResumer(cfg *Config, out io.Writer) resumer {
+	return resumer{
 		cfg:        cfg,
 		projectDir: claudeProjectsDir(),
 		sessionDir: sessionsDir(),
 		procDir:    "/proc",
-		out:        os.Stdout,
+		out:        out,
 		hasSession: TmuxHasSession,
 		startClaude: func(name, path, line string) error {
 			if err := tmuxRun(tmuxNewSessionEnvArgs(name, path, []string{sessionEnvVar + "=" + name})...); err != nil {
@@ -76,11 +85,6 @@ func runResumeCmd(args []string) int {
 			return TmuxSendKeys(name, line)
 		},
 	}
-	if err := r.resume(args[0], dir); err != nil {
-		fmt.Fprintf(os.Stderr, "hive resume: %v\n", err)
-		return 1
-	}
-	return 0
 }
 
 func (r resumer) resume(target, dir string) error {

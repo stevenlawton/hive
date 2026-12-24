@@ -153,6 +153,27 @@ type actionError struct {
 
 func (e actionError) Error() string { return e.message }
 
+func hiveConfigPath() string {
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, ".config", "hive", "config.yaml")
+}
+
+func loadHiveConfig() (*Config, error) { return LoadConfig(hiveConfigPath()) }
+
+func resumeOld(r resumer, id string) (string, error) {
+	found, err := r.byID(id)
+	if err != nil {
+		return "", err
+	}
+	if len(found) != 1 || found[0].ID != id {
+		return "", actionError{404, "that conversation no longer exists"}
+	}
+	if err := r.start(found[0]); err != nil {
+		return "", err
+	}
+	return "Resumed. It can take 20 seconds to appear.", nil
+}
+
 func apiAction(w http.ResponseWriter, r *http.Request) {
 	if !pairedKey(r) {
 		writeJSON(w, 401, map[string]string{"error": "this device is not paired"})
@@ -179,7 +200,7 @@ func apiAction(w http.ResponseWriter, r *http.Request) {
 
 func runAction(a actionRequest) (string, error) {
 	switch a.Action {
-	case "restart", "sleep", "wake", "cancel", "fresh", "remote":
+	case "restart", "sleep", "wake", "cancel", "fresh", "remote", "resume":
 	default:
 		return "", actionError{400, "unknown action"}
 	}
@@ -202,11 +223,7 @@ func runAction(a actionRequest) (string, error) {
 			return "", actionError{404, "that repo is not open in hive"}
 		}
 	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", actionError{500, err.Error()}
-	}
-	cfg, err := LoadConfig(filepath.Join(home, ".config", "hive", "config.yaml"))
+	cfg, err := loadHiveConfig()
 	if err != nil {
 		return "", actionError{500, err.Error()}
 	}
@@ -216,7 +233,9 @@ func runAction(a actionRequest) (string, error) {
 	}
 	switch a.Action {
 	case "remote":
-		return toggleRemote(cfg, filepath.Join(home, ".config", "hive", "config.yaml"), a.Repo, a.On)
+		return toggleRemote(cfg, hiveConfigPath(), a.Repo, a.On)
+	case "resume":
+		return resumeOld(newResumer(cfg, io.Discard), a.Session)
 	case "restart":
 		for repo := range cfg.ActiveConnectors {
 			if a.Session == TmuxSessionName(repo, false) {
