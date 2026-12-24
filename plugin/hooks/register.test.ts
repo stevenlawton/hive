@@ -31,3 +31,24 @@ for (const isInteractive of [true, false]) {
     if (isInteractive) expect(written[1]).toContain(`"blockedUntil":"${resetsAt}"`)
   })
 }
+
+test('a reload keeps a block that is still running', async ($, on) => {
+  const written: string[] = []
+  const saved = { session: 's1', at: 1, busy: true, blockedUntil: resetsAt, blockedWindow: 'seven_day' }
+  on('env.get', () => ({ value: '/home/x' }))
+  on('session.id', () => ({ value: 's1' }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('clock.now', () => ({ value: 1000 }))
+  on('clock.every', () => ({ value: undefined }))
+  on('fs.exists', () => ({ value: true }))
+  on('fs.read', () => ({ value: JSON.stringify(saved) }))
+  on('fs.write', (_, e) => {
+    written.push(e.text)
+    return { value: undefined }
+  })
+
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+
+  expect(written[0]).toContain(`"blockedUntil":"${resetsAt}"`)
+  expect(written[0]).toContain('"busy":false')
+})

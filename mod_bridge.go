@@ -68,12 +68,20 @@ var paneClaudeSession = func(session string) (string, bool) {
 }
 
 func readModState(id string, now time.Time) (modState, bool) {
-	data, err := os.ReadFile(filepath.Join(modDir(), id+".state.json"))
-	if err != nil {
-		return modState{}, false
-	}
 	var state modState
-	if json.Unmarshal(data, &state) != nil || state.Session != id {
+	var decodeErr error
+	for range 2 {
+		data, err := os.ReadFile(filepath.Join(modDir(), id+".state.json"))
+		if err != nil {
+			return modState{}, false
+		}
+		state = modState{}
+		if decodeErr = json.Unmarshal(data, &state); decodeErr == nil {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if decodeErr != nil || state.Session != id {
 		return modState{}, false
 	}
 	return state, now.Sub(time.UnixMilli(state.At)) < modBeatStale
