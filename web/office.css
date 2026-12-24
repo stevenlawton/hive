@@ -1,9 +1,9 @@
 :root{--ground:#fcf3d6;--surface:#fffdf5;--ink:#2a1c06;--muted:#6b5321;--line:#e2c77f;
-  --busy:#17693a;--wait:#b8143a;--shell:#24549c;--idle:#6f6144;
+  --goal:#8a4b00;--busy:#17693a;--wait:#b8143a;--shell:#24549c;--idle:#6f6144;
   --wall:#eeab1c;--drip-colour:#eeab1c;--skirt:#96610f;--floor:#fbe7a6;--cell:#fff4c9;--antenna:#241a0c;--cell-edge:#e0ab34;
   --comb:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2728%27%20height%3D%2748%27%3E%3Cpath%20d%3D%27M0%208L14%200L28%208V24L14%2032L0%2024V8M14%2032V48%27%20fill%3D%27none%27%20stroke%3D%27%23ecc75c%27%20stroke-width%3D%272%27/%3E%3C/svg%3E");--drip:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2796%27%20height%3D%2714%27%3E%3Cpath%20fill%3D%27%23eeab1c%27%20d%3D%27M0%200H96V3C90%203%2090%203%2088%203C84%203%2085%2012%2081%2012S78%203%2074%203H58C53%203%2054%208%2050%208S47%203%2042%203H27C22%203%2023%2014%2018%2014S14%203%209%203H0Z%27/%3E%3C/svg%3E")}
 @media (prefers-color-scheme:dark){:root{--ground:#161006;--surface:#241b0c;--ink:#f8ecce;--muted:#c3aa72;--line:#4d3b18;
-  --busy:#62d08b;--wait:#ff7088;--shell:#84b4f4;--idle:#a8987a;
+  --goal:#ffc44d;--busy:#62d08b;--wait:#ff7088;--shell:#84b4f4;--idle:#a8987a;
   --wall:#7a5208;--drip-colour:#c08a14;--skirt:#b37d18;--floor:#221906;--cell:#57410f;--antenna:#f2bd3c;--cell-edge:#7d5a12;
   --comb:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2728%27%20height%3D%2748%27%3E%3Cpath%20d%3D%27M0%208L14%200L28%208V24L14%2032L0%2024V8M14%2032V48%27%20fill%3D%27none%27%20stroke%3D%27%2346340f%27%20stroke-width%3D%272%27/%3E%3C/svg%3E");--drip:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2796%27%20height%3D%2714%27%3E%3Cpath%20fill%3D%27%237a5208%27%20d%3D%27M0%200H96V3C90%203%2090%203%2088%203C84%203%2085%2012%2081%2012S78%203%2074%203H58C53%203%2054%208%2050%208S47%203%2042%203H27C22%203%2023%2014%2018%2014S14%203%209%203H0Z%27/%3E%3C/svg%3E")}}
 *{box-sizing:border-box}
@@ -85,6 +85,17 @@ button{font:inherit;color:inherit;cursor:pointer}
 .waiting .bubble,.stuck .bubble{border-color:var(--wait);font-weight:700}
 .waiting .bubble::after,.stuck .bubble::after{border-color:var(--wait)}
 .waiting .plate,.stuck .plate{border:2px solid var(--wait)}
+
+.marks{display:flex;flex-direction:column;align-items:center;gap:3px;margin-top:3px;min-width:0}
+.marks:empty{display:none}
+.mark{display:inline-flex;align-items:center;gap:4px;max-width:100%;min-width:0;border:1.5px solid currentColor;border-radius:99px;padding:0 7px;font-size:11.5px;font-weight:700}
+.mark>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.mark.goal{color:var(--goal)}
+.mark.loop{color:var(--shell)}
+.icon{width:11px;height:11px;flex:none;shape-rendering:crispEdges}
+.loop.running .icon{animation:spin 1.6s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.pursuit{margin-top:8px;font-size:14px}
 
 .tap{visibility:hidden}
 .busy .tap{visibility:visible;animation:tap .4s steps(1) infinite}
@@ -192,6 +203,8 @@ h1::before{animation:turn 7s ease-in-out infinite}
   .lead .plate{grid-area:1/2;justify-self:stretch;background:none;border:0;padding:0;font-size:12.5px}
   .lead .plate b{font-size:15px;line-height:1.3}
   .lead .plate .about{display:inline;margin-left:8px}
+  .lead .marks{flex-direction:row;justify-content:flex-start}
+  .lead .mark.loop{flex:none}
   .lead .bubble{grid-area:2/2;justify-self:start;margin:3px 0 0;min-height:0}
   .bubble::after{display:none}
   .bubble:has(span:empty){display:none}
