@@ -190,7 +190,6 @@ func (p *pursuits) scheduled(result []byte, why string, set time.Time) {
 	}
 }
 
-// Schedules live in the Claude process, so ones set before it started are gone.
 func (p *pursuits) loop(claudeStarted time.Time, busy bool, now time.Time) *liveLoop {
 	if w := p.wake; w != nil && !w.set.Before(claudeStarted) {
 		if w.at.After(now) {
