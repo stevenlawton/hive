@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import 'address.dart';
+import 'bar.dart';
 import 'bee.dart';
 import 'usage_ring.dart';
 
@@ -62,6 +63,8 @@ class _HomeState extends State<Home> {
   bool loaded = false;
   bool flying = false;
   String? problem;
+  String? queued;
+  Counts counts = (waiting: 0, asleep: 0);
   late final WebViewController web;
 
   @override
@@ -70,6 +73,12 @@ class _HomeState extends State<Home> {
     web = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(Colors.transparent)
+      ..addJavaScriptChannel('HiveApp', onMessageReceived: (message) {
+        final latest = officeCounts(message.message);
+        if (latest != null && latest != counts) {
+          setState(() => counts = latest);
+        }
+      })
       ..setNavigationDelegate(NavigationDelegate(
         onNavigationRequest: (request) =>
             Uri.parse(request.url).host == Uri.parse(address!).host
@@ -83,6 +92,9 @@ class _HomeState extends State<Home> {
           setState(() => flying = false);
           web.runJavaScript(
               "document.documentElement.classList.add('in-app')");
+          final action = queued;
+          queued = null;
+          if (action != null) inOffice(action);
         },
         onWebResourceError: (error) {
           if (error.isForMainFrame ?? false) {
@@ -114,6 +126,28 @@ class _HomeState extends State<Home> {
     final page = Uri.parse('$address/tabs.html');
     web.loadRequest(
         session == null ? page : page.replace(fragment: session));
+  }
+
+  Future<void> inOffice(String action) async {
+    final url = await web.currentUrl();
+    if (url == null || Uri.parse(url).path != '/tabs.html') {
+      queued = action;
+      show(null);
+      return;
+    }
+    await web.runJavaScript(
+        '(function go(){if(!opened)return setTimeout(go,200);$action})()');
+  }
+
+  void more(More choice) {
+    switch (choice) {
+      case More.sleeping:
+        inOffice("document.getElementById('old').click()");
+      case More.backlog:
+        web.loadRequest(Uri.parse('$address/'));
+      case More.settings:
+        openSettings();
+    }
   }
 
   Future<void> openSettings() async {
@@ -153,20 +187,19 @@ class _HomeState extends State<Home> {
         appBar: AppBar(
           title: const Text('Hive'),
           toolbarHeight: 44,
-          actions: [
-            UsageRing(
+          actions: barActions(
+            counts: counts,
+            usage: UsageRing(
                 address: address!,
-                onPressed: () => web.runJavaScript(
-                    "document.getElementById('usage')?.click()")),
-            IconButton(
-                tooltip: 'Reload',
-                onPressed: () => show(null),
-                icon: const Icon(Icons.refresh)),
-            IconButton(
-                tooltip: 'Settings',
-                onPressed: openSettings,
-                icon: const Icon(Icons.settings)),
-          ],
+                onPressed: () =>
+                    inOffice("document.getElementById('usage').click()")),
+            onWaiting: () => inOffice(
+                "show(null);document.getElementById('needsCount').scrollIntoView()"),
+            onMessages: () =>
+                inOffice("document.getElementById('feed').click()"),
+            onReload: () => show(null),
+            onMore: more,
+          ),
         ),
         body: problem == null
             ? Stack(children: [

@@ -237,3 +237,4 @@ h1::before{animation:turn 7s ease-in-out infinite}
   .sub.stuck .plate .state{display:block;color:var(--wait)}
   .done{align-self:flex-start;margin-left:86px}
 }
+.has-bar header{display:none}
