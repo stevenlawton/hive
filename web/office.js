@@ -835,10 +835,20 @@ const linked=()=>location.hash.length>1?{session:decodeURIComponent(location.has
 addEventListener("hashchange",()=>{if(linked())show(linked())});
 function show(what){
   armed=actionNote="";
-  if(!what&&location.hash)history.replaceState(null,"",location.pathname);
+  const entry=history.state?.sheet;
+  if(location.hash&&!entry)history.replaceState(null,"",location.pathname);
+  if(!what){
+    if(entry)history.back();
+  }else if(entry)history.replaceState({sheet:what},"");
+  else history.pushState({sheet:what},"",location.pathname);
   selected=what;
   renderSheet();
 }
+addEventListener("popstate",()=>{
+  armed=actionNote="";
+  selected=history.state?.sheet||linked();
+  renderSheet();
+});
 $("close").onclick=$("scrim").onclick=()=>show(null);
 document.addEventListener("keydown",e=>{if(e.key==="Escape")show(null)});
 
@@ -904,7 +914,7 @@ function redraw(){
 function render(data){
   tabs=data.tabs;
   asleep=data.asleep||[];
-  if(!opened)selected=linked();
+  if(!opened&&linked())show(linked());
   opened=true;
   renderNeeds();
   redraw();

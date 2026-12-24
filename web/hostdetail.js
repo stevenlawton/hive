@@ -100,10 +100,13 @@ function open(){
   problem="";
   detail=null;
   sheet.showModal();
+  history.pushState({host:true},"");
   draw();
   measure();
   watch();
 }
+sheet.onclose=()=>{if(history.state?.host)history.back()};
+addEventListener("popstate",()=>{if(sheet.open&&!history.state?.host)sheet.close()});
 strip.tabIndex=0;
 strip.setAttribute("role","button");
 strip.onclick=open;
