@@ -603,11 +603,12 @@ function messageRow(m){
   return n;
 }
 function renderFeed(){
-  const sig=JSON.stringify([messages.map(m=>[m.id,ago(m.at),m.from]),[...open]]);
+  const sig=JSON.stringify([messages.map(m=>[m.id,ago(m.at),m.from]),[...open],mapPick]);
   if($("detail").dataset.sig===sig)return;
   const box=$("sheet").querySelector("section"),top=box.scrollTop;
   $("detail").dataset.sig=sig;
-  $("detail").replaceChildren(el("div","title","Messages"),...(messages.length?messages.map(messageRow):[el("div","empty","No messages yet.")]));
+  const shown=messages.filter(picked);
+  $("detail").replaceChildren(el("div","title","Messages"),...(messages.length?[commsMap(),...shown.map(messageRow)]:[el("div","empty","No messages yet.")]));
   box.scrollTop=top;
 }
 async function loadMessages(){
@@ -619,6 +620,7 @@ async function loadMessages(){
     return;
   }
   renderUnread();
+  onMessages();
   if(selected?.feed){
     markRead();
     renderFeed();

@@ -21,14 +21,15 @@ const (
 )
 
 type feedItem struct {
-	ID   string    `json:"id"`
-	From string    `json:"from"`
-	To   string    `json:"to,omitempty"`
-	At   time.Time `json:"at"`
-	Text string    `json:"text"`
-	Body string    `json:"body,omitempty"`
-	Auto bool      `json:"auto,omitempty"`
-	Key  string    `json:"key,omitempty"`
+	ID    string    `json:"id"`
+	From  string    `json:"from"`
+	To    string    `json:"to,omitempty"`
+	At    time.Time `json:"at"`
+	Text  string    `json:"text"`
+	Body  string    `json:"body,omitempty"`
+	Auto  bool      `json:"auto,omitempty"`
+	Key   string    `json:"key,omitempty"`
+	ToKey string    `json:"toKey,omitempty"`
 }
 
 type sentMessage struct {
@@ -63,6 +64,24 @@ func busTail(n int) []bus.Announcement {
 	return store.Tail(n)
 }
 
+func busSender(from string, panes map[string]feedPane) (string, string) {
+	name := strings.TrimPrefix(from, "wt:")
+	if pane, ok := panes["hive-"+name]; ok {
+		return cmp.Or(pane.title, name), pane.session
+	}
+	return from, ""
+}
+
+func busParent(id string) *bus.Announcement {
+	busTail(0)
+	feedMu.Lock()
+	defer feedMu.Unlock()
+	if store := feedStore[bus.DefaultPath()]; store != nil {
+		return store.Find(id)
+	}
+	return nil
+}
+
 func sentMessages(now time.Time) []sentMessage {
 	var out []sentMessage
 	paths, _ := filepath.Glob(filepath.Join(modDir(), "*.message.json"))
@@ -85,9 +104,11 @@ func feed(now time.Time, panes map[string]feedPane, sessions map[string]feedPane
 	items := []feedItem{}
 	for _, a := range busTail(feedKept) {
 		item := feedItem{ID: a.ID, From: a.From, At: a.At, Text: a.Headline, Body: clip(a.Body, feedRunes), Auto: a.Auto}
-		name := strings.TrimPrefix(a.From, "wt:")
-		if pane, ok := panes["hive-"+name]; ok {
-			item.From, item.Key = cmp.Or(pane.title, name), pane.session
+		item.From, item.Key = busSender(a.From, panes)
+		if a.ReplyTo != "" {
+			if parent := busParent(a.ReplyTo); parent != nil {
+				item.To, item.ToKey = busSender(parent.From, panes)
+			}
 		}
 		items = append(items, item)
 	}
@@ -99,11 +120,11 @@ func feed(now time.Time, panes map[string]feedPane, sessions map[string]feedPane
 		if m.IsSubagent {
 			from += " (subagent)"
 		}
-		to := m.To
+		to, toKey := m.To, ""
 		if pane, ok := panes["hive-"+m.To]; ok {
-			to = cmp.Or(pane.title, m.To)
+			to, toKey = cmp.Or(pane.title, m.To), pane.session
 		}
-		item := feedItem{ID: m.ID, From: from, To: to, At: time.UnixMilli(m.At), Text: cmp.Or(m.Summary, m.Text), Key: key}
+		item := feedItem{ID: m.ID, From: from, To: to, At: time.UnixMilli(m.At), Text: cmp.Or(m.Summary, m.Text), Key: key, ToKey: toKey}
 		if m.Summary != "" {
 			item.Body = m.Text
 		}
