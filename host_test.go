@@ -5,11 +5,14 @@ import "testing"
 func TestCPUPercent(t *testing.T) {
 	was := parseCPUTimes("cpu  100 0 100 700 100 0 0 0 0 0\ncpu0 1 2 3 4 5 6 7 8\n")
 	now := parseCPUTimes("cpu  160 0 140 780 120 0 0 0 0 0\n")
-	got := cpuPercent(was, now)
+	if len(was) != 2 {
+		t.Fatalf("got %d rows, want the total and one core", len(was))
+	}
+	got := cpuPercent(was[0], now[0])
 	if got == nil || *got != 50 {
 		t.Fatalf("got %v, want 50", got)
 	}
-	if cpuPercent(now, now) != nil {
+	if cpuPercent(now[0], now[0]) != nil {
 		t.Fatal("no elapsed time should give no reading")
 	}
 }
