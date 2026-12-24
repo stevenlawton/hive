@@ -1,6 +1,6 @@
 ---
 name: verify-hive
-description: Drive the real hive TUI in a disposable HOME and a private tmux server, with real Claude panes, to prove a change works. Use after changing keys, chords, popups, the manager list, panes, sessions or the todo drawer.
+description: Drive the real hive TUI in a disposable HOME and a private tmux server, with real Claude panes, to prove a change works. Use after changing keys, chords, popups, the manager list, panes, sessions, the todo drawer or the office web pages.
 ---
 
 # Verify hive
@@ -8,6 +8,13 @@ description: Drive the real hive TUI in a disposable HOME and a private tmux ser
 `hv` (beside this file) starts the hive built from this checkout and drives it the way a user does. Never start a test hive with the real HOME: at startup hive rewrites the bus hook, skill, CLAUDE.md section and MCP entry to point at whichever binary is running.
 
 Run every `hv` command with the Bash sandbox off. The sandbox gives each command its own processes and network, so the tmux server would not survive between calls.
+
+## Office web pages
+
+For `web/` changes and the APIs behind them, no `hv` run is needed:
+
+1. `node scripts/officecheck.cjs <scratchpad>/office.png` draws the office from sample data. Add a mock there for each new API, and look at the picture.
+2. After the change is live, screenshot the running page at phone (412px) and desktop (1280px) widths. Wait for the status line to read "Updated", not a fixed delay: on a loaded machine it shows "Loading…" for many seconds.
 
 ## Launch
 
