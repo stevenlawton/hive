@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import 'address.dart';
+import 'bee.dart';
 
 const hive = MethodChannel('hive');
 const builtInAddress = String.fromEnvironment('HIVE_ADDRESS');
@@ -58,6 +59,7 @@ class _HomeState extends State<Home> {
   String? address;
   bool watch = true;
   bool loaded = false;
+  bool flying = false;
   String? problem;
   late final WebViewController web;
 
@@ -72,10 +74,17 @@ class _HomeState extends State<Home> {
             Uri.parse(request.url).host == Uri.parse(address!).host
                 ? NavigationDecision.navigate
                 : NavigationDecision.prevent,
-        onPageStarted: (_) => setState(() => problem = null),
+        onPageStarted: (_) => setState(() {
+          problem = null;
+          flying = true;
+        }),
+        onPageFinished: (_) => setState(() => flying = false),
         onWebResourceError: (error) {
           if (error.isForMainFrame ?? false) {
-            setState(() => problem = error.description);
+            setState(() {
+              problem = error.description;
+              flying = false;
+            });
           }
         },
       ));
@@ -151,11 +160,17 @@ class _HomeState extends State<Home> {
           ],
         ),
         body: problem == null
-            ? WebViewWidget(controller: web)
+            ? Stack(children: [
+                WebViewWidget(controller: web),
+                if (flying)
+                  const IgnorePointer(child: Center(child: Bee(size: 96))),
+              ])
             : Center(
                 child: Padding(
                   padding: const EdgeInsets.all(24),
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    const Bee(size: 120, mood: BeeMood.lost),
+                    const SizedBox(height: 16),
                     Text("Can't reach hive at $address",
                         textAlign: TextAlign.center),
                     const SizedBox(height: 8),
@@ -262,6 +277,8 @@ class _SetupState extends State<Setup> {
           Text(problem!,
               style: TextStyle(color: Theme.of(context).colorScheme.error)),
         const SizedBox(height: 12),
+        if (checking)
+          const Center(child: Bee(size: 72, mood: BeeMood.busy)),
         FilledButton(
             onPressed: checking ? null : connect,
             child: Text(checking ? 'Checking…' : 'Connect')),

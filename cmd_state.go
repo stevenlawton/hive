@@ -51,6 +51,7 @@ func runStateCmd(args []string) int {
 	case args[0] == "save" && len(args) == 1:
 		st, err := collectState(store)
 		if err == nil {
+			st = withoutSkipped(cfg, st)
 			err = store.Record(st)
 		}
 		if err != nil {
@@ -100,7 +101,7 @@ func watchState(cfg *Config, store *StateStore) {
 		headless.runWhileNoTUI(cfg, store)
 		st, err := collectState(store)
 		if err == nil && !shuttingDown() {
-			err = store.Record(st)
+			err = store.Record(withoutSkipped(cfg, st))
 		}
 		if msg := fmt.Sprint(err); err != nil && msg != lastErr {
 			fmt.Fprintf(os.Stderr, "hive state: %s\n", msg)

@@ -124,3 +124,13 @@ func TestResumeDirIsTheTranscriptFolder(t *testing.T) {
 		t.Error("found a transcript that does not exist")
 	}
 }
+
+func TestWithoutSkippedDropsNamedSessions(t *testing.T) {
+	st := SavedState{Sessions: []SavedSession{{Name: "hive-a"}, {Name: "syncthing"}}}
+
+	got := withoutSkipped(&Config{RestoreSkip: []string{"syncthing"}}, st)
+
+	if len(got.Sessions) != 1 || got.Sessions[0].Name != "hive-a" || len(st.Sessions) != 2 {
+		t.Errorf("got %+v from %+v", got.Sessions, st.Sessions)
+	}
+}

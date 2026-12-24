@@ -1575,6 +1575,7 @@ func (m model) handleChordAction(action ChordAction) (tea.Model, tea.Cmd) {
 			m.err = fmt.Errorf("no sessions to save")
 			break
 		}
+		st = withoutSkipped(m.cfg, st)
 		if err := m.state.Record(st); err != nil {
 			m.err = fmt.Errorf("save state: %w", err)
 			break
