@@ -8,6 +8,7 @@ import type {
 const TICK_MS = 1000
 const BEAT_MS = 5000
 const SAID_CHARS = 2000
+const MESSAGE_CHARS = 4000
 
 type Link = {
   dir: string
@@ -88,7 +89,39 @@ function note(activity: Activity, content: readonly Record<string, any>[]) {
   return isChanged
 }
 
+type Sent = { to: string; summary: string; text: string; isSubagent: boolean }
+
+async function relay(
+  $: EngineInterface,
+  dir: string,
+  session: string,
+  sending: Map<string, Sent>,
+  content: readonly Record<string, any>[],
+  isSubagent: boolean,
+) {
+  for (const block of content) {
+    if (block.type === 'tool_use' && block.name === 'SendMessage') {
+      const { to, summary, message } = block.input ?? {}
+      sending.set(String(block.id), {
+        to: String(to ?? ''),
+        summary: String(summary ?? ''),
+        text: (typeof message === 'string' ? message : JSON.stringify(message ?? '')).slice(0, MESSAGE_CHARS),
+        isSubagent,
+      })
+    } else if (block.type === 'tool_result') {
+      const id = String(block.tool_use_id)
+      const sent = sending.get(id)
+      if (sent === undefined) continue
+      sending.delete(id)
+      if (block.is_error) continue
+      const at = await $.clock.now()
+      await $.fs.write(`${dir}/${id}.message.json`, JSON.stringify({ id, session, at, ...sent })).catch(() => {})
+    }
+  }
+}
+
 export const register: Register = on => {
+  const sending = new Map<string, Sent>()
   const activity: Activity = {}
   const link: Link = { dir: '', session: '', isBusy: false, rateLimits: [], delivered: '', beatAt: 0 }
 
@@ -148,8 +181,12 @@ export const register: Register = on => {
 
   on('session.append', async ($, e, next) => {
     const out = await next(e)
-    if (link.dir === '' || e.agentId !== undefined || e.message.type !== 'assistant') return out
-    if (note(activity, e.message.content as unknown as Record<string, any>[])) {
+    if (link.dir === '') return out
+    const content = e.message.content as unknown
+    if (!Array.isArray(content)) return out
+    await relay($, link.dir, link.session, sending, content, e.agentId !== undefined)
+    if (e.agentId !== undefined || e.message.type !== 'assistant') return out
+    if (note(activity, content as Record<string, any>[])) {
       await $.fs
         .write(`${link.dir}/${link.session}.activity.json`, JSON.stringify(activity))
         .catch(() => {})
