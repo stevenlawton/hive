@@ -24,6 +24,7 @@ func apiNeeds(w http.ResponseWriter, r *http.Request) {
 		return findClaudeUnder(pids[session], sessionsDir())
 	}
 	needs := addPings(needsIn(*published, claude), *published, claude, pingedSessions(sessionsDir()), time.Now())
+	needs = diskAlert.add(needs, readDisk("/"), time.Now())
 	writeJSON(w, 200, map[string]any{"needs": needs})
 }
 
