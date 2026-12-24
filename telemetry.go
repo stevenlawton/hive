@@ -74,6 +74,7 @@ type SessionSnapshot struct {
 
 	CtxPct         float64 `json:"ctx_pct"`
 	CtxTokens      int     `json:"ctx_tokens"`
+	CtxWindow      int     `json:"ctx_window,omitempty"`
 	OpenedAtTokens int     `json:"opened_at_tokens"`
 	Growth         float64 `json:"growth,omitempty"`
 	CostUSD        float64 `json:"cost_usd"`
@@ -401,6 +402,7 @@ func updateSnapshot(prev SessionSnapshot, p statuslinePayload, tmuxSession strin
 		Model:       p.Model.ID,
 		CtxPct:      p.ContextWindow.UsedPercentage,
 		CtxTokens:   p.contextTokens(),
+		CtxWindow:   p.ContextWindow.ContextWindowSize,
 		CostUSD:     p.Cost.TotalCostUSD,
 	}
 	if s.SessionID == "" {
