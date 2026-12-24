@@ -52,3 +52,34 @@ test('a reload keeps a block that is still running', async ($, on) => {
   expect(written[0]).toContain(`"blockedUntil":"${resetsAt}"`)
   expect(written[0]).toContain('"busy":false')
 })
+
+test('the latest tool and words are written for the phone view', async ($, on) => {
+  const written: Record<string, string> = {}
+  on('env.get', () => ({ value: '/home/x' }))
+  on('session.id', () => ({ value: 's1' }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('clock.now', () => ({ value: 1000 }))
+  on('clock.every', () => ({ value: undefined }))
+  on('fs.exists', () => ({ value: false }))
+  on('fs.write', (_, e) => {
+    written[e.path] = e.text
+    return { value: undefined }
+  })
+  on('session.append', (_, e, next) => next(e))
+
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.session.append({
+    message: {
+      type: 'assistant',
+      role: 'assistant',
+      content: [
+        { type: 'text', text: 'Running it.' },
+        { type: 'tool_use', id: 't', name: 'Bash', input: { description: 'Run the tests' } },
+      ],
+    },
+  })
+
+  const activity = written['/home/x/.local/state/hive/mod/s1.activity.json']
+  expect(activity).toContain('"detail":"Run the tests"')
+  expect(activity).toContain('"said":"Running it."')
+})

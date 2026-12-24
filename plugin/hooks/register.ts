@@ -7,6 +7,7 @@ import type {
 
 const TICK_MS = 1000
 const BEAT_MS = 5000
+const SAID_CHARS = 2000
 
 type Link = {
   dir: string
@@ -23,6 +24,8 @@ type Link = {
   delivered: string
   beatAt: number
 }
+
+type Activity = { doing?: { name: string; detail: string }; said?: string }
 
 async function publish($: EngineInterface, link: Link) {
   if (link.dir === '') return
@@ -70,7 +73,23 @@ async function tick($: EngineInterface, link: Link) {
   }
 }
 
+function note(activity: Activity, content: readonly Record<string, any>[]) {
+  let isChanged = false
+  for (const block of content) {
+    if (block.type === 'tool_use') {
+      const file = String(block.input?.file_path ?? '').split('/').pop() ?? ''
+      activity.doing = { name: String(block.name), detail: String(block.input?.description || file) }
+      isChanged = true
+    } else if (block.type === 'text' && block.text?.trim()) {
+      activity.said = String(block.text).slice(0, SAID_CHARS)
+      isChanged = true
+    }
+  }
+  return isChanged
+}
+
 export const register: Register = on => {
+  const activity: Activity = {}
   const link: Link = { dir: '', session: '', isBusy: false, rateLimits: [], delivered: '', beatAt: 0 }
 
   on('session.start', async ($, e, next) => {
@@ -124,6 +143,17 @@ export const register: Register = on => {
     const window = e.rateLimits.find(l => l.kind === link.blockedWindow)
     if (window && window.percentUsed < 100) link.blockedUntil = link.blockedWindow = undefined
     await publish($, link)
+    return out
+  })
+
+  on('session.append', async ($, e, next) => {
+    const out = await next(e)
+    if (link.dir === '' || e.agentId !== undefined || e.message.type !== 'assistant') return out
+    if (note(activity, e.message.content as unknown as Record<string, any>[])) {
+      await $.fs
+        .write(`${link.dir}/${link.session}.activity.json`, JSON.stringify(activity))
+        .catch(() => {})
+    }
     return out
   })
 }

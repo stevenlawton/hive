@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -182,7 +183,11 @@ func describeClaude(meta claudeSessionMeta, projectDir string, now time.Time) (*
 	if len(transcripts) == 0 {
 		return agent, nil
 	}
-	agent.Doing, agent.Said, _ = lastActivity(transcripts[0])
+	agent.Doing, agent.Said = modActivity(meta.SessionID, now)
+	if agent.Doing == "" || agent.Said == "" {
+		doing, said, _ := lastActivity(transcripts[0])
+		agent.Doing, agent.Said = cmp.Or(agent.Doing, doing), cmp.Or(agent.Said, said)
+	}
 
 	dir := filepath.Join(strings.TrimSuffix(transcripts[0], ".jsonl"), "subagents")
 	return agent, currentSubagents(dir, time.UnixMilli(meta.StartedAt), now)

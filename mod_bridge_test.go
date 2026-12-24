@@ -116,3 +116,18 @@ func TestApplyModMeasureOnlyTakesNewerFigures(t *testing.T) {
 		t.Fatalf("newer snapshot overwritten: %+v", newer)
 	}
 }
+
+func TestModActivityReadsTheSameShapeAsTheTranscript(t *testing.T) {
+	now := time.Now()
+	seedModState(t, now, "")
+	activity := `{"doing":{"name":"Bash","detail":"Run the tests"},"said":"all  green"}`
+	if err := os.WriteFile(filepath.Join(modDir(), "abc.activity.json"), []byte(activity), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if doing, said := modActivity("abc", now); doing != "Bash: Run the tests" || said != "all green" {
+		t.Fatalf("doing %q said %q", doing, said)
+	}
+	if doing, _ := modActivity("abc", now.Add(time.Minute)); doing != "" {
+		t.Fatal("activity from a dead mod was used")
+	}
+}
