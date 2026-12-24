@@ -55,6 +55,8 @@ type liveAgent struct {
 	Model      string    `json:"model,omitempty"`
 	Verdict    string    `json:"verdict,omitempty"`
 	Ping       string    `json:"ping,omitempty"`
+	Goal       *liveGoal `json:"goal,omitempty"`
+	Loop       *liveLoop `json:"loop,omitempty"`
 }
 
 type liveSubagent struct {
@@ -195,6 +197,9 @@ func describeClaude(meta claudeSessionMeta, projectDir string, now time.Time) (*
 		doing, said, _ := lastActivity(transcripts[0])
 		agent.Doing, agent.Said = cmp.Or(agent.Doing, doing), cmp.Or(agent.Said, said)
 	}
+
+	busy := meta.Status == "busy" || meta.Status == "waiting"
+	agent.Goal, agent.Loop = transcriptPursuits(transcripts[0], time.UnixMilli(meta.StartedAt), busy, now)
 
 	dir := filepath.Join(strings.TrimSuffix(transcripts[0], ".jsonl"), "subagents")
 	return agent, currentSubagents(dir, time.UnixMilli(meta.StartedAt), now)

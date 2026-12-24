@@ -231,7 +231,7 @@ function desk(cls,onClick){
   n.type="button";
   const bubble=el("span","bubble"),plate=el("span","plate");
   bubble.append(el("span"));
-  plate.append(el("b"),el("span","state"),el("span","about"));
+  plate.append(el("b"),el("span","state"),el("span","about"),el("span","marks"));
   n.append(bubble,svg(32,28,"sprite"),plate);
   n.onclick=onClick;
   return n;
@@ -254,6 +254,51 @@ function updateLead(n,p){
   const since=a&&state!=="busy"?" "+ago(a.since):"";
   const name=p.label+(p.folded?" (folded)":""),title=a&&a.title;
   label(n,bubble,title||name,a?wordFor(a)+since:wordFor(a),title&&name.startsWith("wt:")?name:"");
+  updateMarks(n.querySelector(".marks"),a);
+}
+
+const until=t=>{const s=Math.max(0,(new Date(t)-Date.now())/1000);return s<60?"<1m":s<3600?Math.round(s/60)+"m":Math.round(s/3600)+"h"};
+const loopWord=l=>l.running?"Looping now":l.next?"Loops in "+until(l.next):"Loops "+l.every;
+function flag(){
+  const s=svg(9,9,"icon");
+  px(s,"currentColor",[1,0,1,9],[2,1,6,4]);
+  return s;
+}
+function cycle(){
+  const s=svg(9,9,"icon");
+  px(s,"currentColor",[2,1,4,1],[1,2,1,4],[6,0,1,3],[7,1,1,1],[3,7,4,1],[7,3,1,4],[2,6,1,3],[1,7,1,1]);
+  return s;
+}
+function mark(cls,icon,text){
+  const n=el("span","mark "+cls);
+  n.append(icon,el("span",null,text));
+  return n;
+}
+function updateMarks(box,a){
+  const goal=a&&a.goal,loop=a&&a.loop;
+  const sig=JSON.stringify([goal&&goal.condition,loop&&[loopWord(loop),loop.running]]);
+  if(box.dataset.sig===sig)return;
+  box.dataset.sig=sig;
+  box.replaceChildren(...[
+    goal&&mark("goal",flag(),goal.condition),
+    loop&&mark("loop"+(loop.running?" running":""),cycle(),loopWord(loop)),
+  ].filter(Boolean));
+}
+function pursuitDetail(a){
+  const rows=[];
+  if(a.goal){
+    const n=el("div","pursuit goal");
+    n.append(mark("goal",flag(),"Goal"),el("div",null,a.goal.condition));
+    if(a.goal.reason)n.append(el("div","meta","Not met yet: "+a.goal.reason));
+    rows.push(n);
+  }
+  if(a.loop){
+    const n=el("div","pursuit loop");
+    n.append(mark("loop"+(a.loop.running?" running":""),cycle(),loopWord(a.loop)));
+    if(a.loop.why)n.append(el("div",null,a.loop.why));
+    rows.push(n);
+  }
+  return rows;
 }
 function updateSub(n,s){
   const quiet=isQuiet(s);
@@ -444,6 +489,7 @@ function paneDetail(p){
   n.append(row);
   if(!a)return n;
   if(a.title)n.append(el("div","meta",name));
+  n.append(...pursuitDetail(a));
   if(a.ping)n.append(el("div","doing warn","Ping: "+a.ping));
   if(a.waitingFor)n.append(el("div","doing warn","Waiting on: "+a.waitingFor));
   if(a.doing)n.append(el("div","doing",(a.state==="busy"?"Now: ":"Last: ")+a.doing));
@@ -593,11 +639,12 @@ function messageRow(m){
   return n;
 }
 function renderFeed(){
-  const sig=JSON.stringify([messages.map(m=>[m.id,ago(m.at),m.from]),[...open]]);
+  const sig=JSON.stringify([messages.map(m=>[m.id,ago(m.at),m.from]),[...open],mapPick]);
   if($("detail").dataset.sig===sig)return;
   const box=$("sheet").querySelector("section"),top=box.scrollTop;
   $("detail").dataset.sig=sig;
-  $("detail").replaceChildren(el("div","title","Messages"),...(messages.length?messages.map(messageRow):[el("div","empty","No messages yet.")]));
+  const shown=messages.filter(picked);
+  $("detail").replaceChildren(el("div","title","Messages"),...(messages.length?[commsMap(),...shown.map(messageRow)]:[el("div","empty","No messages yet.")]));
   box.scrollTop=top;
 }
 async function loadMessages(){
@@ -608,6 +655,7 @@ async function loadMessages(){
   }catch{
     return;
   }
+  onMessages();
   if(selected?.feed)renderFeed();
 }
 $("feed").onclick=()=>show({feed:true});
