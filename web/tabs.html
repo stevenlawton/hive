@@ -10,6 +10,7 @@
 <main>
 <header><h1>Hive Office</h1><button id="feed" type="button">Messages<span id="unread" hidden></span></button><a href="/">Backlog</a></header>
 <div id="status">Loading…</div>
+<h2 id="needsCount" hidden></h2>
 <nav id="needs"></nav>
 <div id="office"></div>
 <div id="stowed" hidden></div>
@@ -18,13 +19,13 @@
 <div id="scrim"></div>
 <section role="dialog" aria-modal="true" aria-label="Details">
 <button id="close" type="button">Close</button>
-<div id="detail"></div>
 <form id="say" hidden>
 <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="Pairing code" aria-label="Pairing code">
 <textarea id="text" rows="3" maxlength="8000" aria-label="Reply to this Claude"></textarea>
 <button id="send">Send</button>
 <div id="sayNote" role="status"></div>
 </form>
+<div id="detail"></div>
 </section>
 </div>
 <div id="swarm" class="walkers"></div>

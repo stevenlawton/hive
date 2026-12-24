@@ -71,6 +71,7 @@ const (
 	liveTailBytes        = 512 << 10
 	liveFinishedKeptFor  = 30 * time.Minute
 	liveSaidRunes        = 240
+	liveSaidTail         = 200
 	liveDescriptionRunes = 90
 	liveBoardTasks       = 12
 )
@@ -317,6 +318,14 @@ func lastActivity(path string) (doing, said string, interrupted bool) {
 		}
 	}
 	return doing, said, interrupted
+}
+
+func clipMiddle(s string, limit, tail int) string {
+	runes := []rune(strings.Join(strings.Fields(s), " "))
+	if len(runes) <= limit {
+		return string(runes)
+	}
+	return string(runes[:limit-tail]) + " … " + string(runes[len(runes)-tail:])
 }
 
 func clip(s string, limit int) string {
