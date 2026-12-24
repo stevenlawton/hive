@@ -16,6 +16,7 @@ type keyMap struct {
 	Promote     key.Binding
 	FocusTab    key.Binding
 	Kill        key.Binding
+	Sleep       key.Binding
 	Detach      key.Binding
 	Archive     key.Binding
 	Unarchive   key.Binding
@@ -80,6 +81,10 @@ func newKeyMap() keyMap {
 			key.WithKeys("x"),
 			key.WithHelp("x", "kill session"),
 		),
+		Sleep: key.NewBinding(
+			key.WithKeys("z"),
+			key.WithHelp("z", "sleep / wake repo"),
+		),
 		Detach: key.NewBinding(
 			key.WithKeys("d"),
 			key.WithHelp("d", "detach tab"),
@@ -128,7 +133,7 @@ func (k keyMap) FullHelp() [][]key.Binding {
 	return [][]key.Binding{
 		{k.Open, k.OpenShell, k.Remote},
 		{k.Scratch, k.Promote, k.FocusTab},
-		{k.Kill, k.Detach, k.Filter},
+		{k.Kill, k.Sleep, k.Detach, k.Filter},
 		{k.RemoteFlag, k.FavFlag, k.YoloFlag, k.Edit},
 		{k.Archive, k.Unarchive, k.ShowArchive},
 		{k.Tab1, k.Help, k.Quit},

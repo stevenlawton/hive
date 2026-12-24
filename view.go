@@ -788,6 +788,9 @@ func (m model) renderItem(vi viewItem) string {
 	}
 
 	line := cursor + name + "  " + flagStr + status + diffStats
+	if badge := sleepBadge(m.asleep[vi.item.repo.DirName]); badge != "" {
+		line = cursor + name + "  " + badge + " " + flagStr + status + diffStats
+	}
 	// Show description as a second line for the selected item only.
 	if vi.index == m.cursor && vi.item.repo.Description != "" {
 		line += "\n    " + idleStyle.UnsetWidth().Render(vi.item.repo.Description)
@@ -916,7 +919,7 @@ func (m model) renderKeyBar() (string, []keyBarButton) {
 		{"s", "scratch", "s"}, {"w", "worktree", "w"}, {"tab", "focus", "tab"}, {"/", "filter", "/"},
 	}
 	row2 := []struct{ key, val, action string }{
-		{"x", "kill", "x"}, {"d", "detach", "d"}, {"E", "edit", "E"},
+		{"x", "kill", "x"}, {"z", "sleep", "z"}, {"d", "detach", "d"}, {"E", "edit", "E"},
 		{"F", "fav", "F"}, {"A", "archive", "A"}, {"?", "help", "?"}, {"q", "quit", "q"},
 	}
 
