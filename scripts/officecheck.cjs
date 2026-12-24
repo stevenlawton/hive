@@ -52,7 +52,8 @@ const api = {
       { id: 'two', from: 'EXAMPLE receiver', key: 'hive-example-wt-other', at: ago(30), text: 'An example post to everyone' }
     ]
   }),
-  '/api/gates': () => ({ gates: [] })
+  '/api/gates': () => ({ gates: [] }),
+  '/api/host': () => ({ name: 'example', cpu: 62, load: 14.2, cores: 20, ram: { used: 39e9, total: 82e9 }, gpu: { used: 3e8, total: 5.4e9 }, disk: { used: 34e10, total: 38e10 } })
 }
 
 ;(async () => {
@@ -75,6 +76,7 @@ const api = {
     await page.goto('http://office.test/tabs.html')
     await page.waitForTimeout(8000)
     await checkStatus('office')
+    if (await page.locator('#host .meter').count() !== 4) problems.push('host strip does not show four readings')
     if (!await page.locator('.say').count()) problems.push('no speech bubble for a new message')
     await page.screenshot({ path: shot, fullPage: true })
     await page.locator('#feed').click()
