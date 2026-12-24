@@ -120,6 +120,7 @@ func newServeMux() http.Handler {
 	mux.Handle("GET /", http.FileServer(http.FS(sub)))
 	mux.HandleFunc("GET /api/backlog", apiBacklog)
 	mux.HandleFunc("GET /api/live", apiLive)
+	mux.HandleFunc("GET /api/sessions", apiSessions)
 	mux.HandleFunc("GET /api/host", apiHost)
 	mux.HandleFunc("GET /api/messages", apiMessages)
 	mux.HandleFunc("POST /api/pair", apiPair)
