@@ -483,7 +483,7 @@ function updateRoom(n,t,walking){
 
 function boardDetail(t){
   const n=el("div"),{error,open,url,tasks=[]}=t.board;
-  n.append(el("div","title",t.id+": "+(error||plural(open,"open task"))));
+  head(t.id+": "+(error||plural(open,"open task")));
   tasks.forEach(task=>n.append(el("div","card"+(task.claimed?" claimed":""),(task.claimed?"▶ In progress: ":"")+task.subject)));
   if(error)return n;
   const more=open-tasks.length,link=el("a",null,more>0?"and "+more+" more in the backlog":"Open the backlog");
@@ -494,21 +494,25 @@ function boardDetail(t){
   return n;
 }
 function paneDetail(p){
-  const a=p.agent,n=el("div"),row=el("div","row");
+  const a=p.agent,n=el("div");
   const name=p.label+(p.folded?" (folded)":"");
-  row.append(el("span","label",a&&a.title||name),el("span","badge "+stateOf(a),wordFor(a)));
-  n.append(row);
+  head(a&&a.title||name,stateOf(a),wordFor(a));
   if(!a)return n;
-  if(a.title)n.append(el("div","meta",name));
-  n.append(...pursuitDetail(a));
   if(a.ping)n.append(el("div","doing warn","Ping: "+a.ping));
   if(a.waitingFor)n.append(el("div","doing warn","Waiting on: "+a.waitingFor));
-  if(a.doing&&!asks(a))n.append(el("div","doing",(a.state==="busy"?"Now: ":"Last: ")+a.doing));
-  if(a.said&&!asks(a))n.append(el("div","said",a.said.replace(/\*\*|`/g,"")));
-  n.append(el("div","meta",[wordFor(a).toLowerCase()+" for "+ago(a.since),a.model,a.ctxPct&&Math.round(a.ctxPct)+"% context",a.tokens&&amount(a.tokens+(a.subTokens||0))+" tokens burned"+(a.subTokens?" ("+amount(a.subTokens)+" by subagents)":""),a.costUSD&&"$"+a.costUSD.toFixed(2)].filter(Boolean).join(" · ")));
-  n.append(actions(actionButton("Restart Claude",{action:"restart",session:p.session},"restart"),
-    actionButton("Put to sleep",{action:"sleep",session:p.session},"sleep this session")));
+  if(!asks(a)){
+    if(a.said)n.append(el("div","said",a.said.replace(/\*\*|`/g,"")));
+    if(a.doing)n.append(el("div","doing",(a.state==="busy"?"Now: ":"Last: ")+a.doing));
+  }
+  n.append(...pursuitDetail(a));
   (p.subagents||[]).forEach(s=>n.append(subDetail(s)));
+  const facts=el("div","facts");
+  facts.append(el("div",null,wordFor(a)+" for "+ago(a.since)+(a.ctxPct?", "+Math.round(a.ctxPct)+"% of its memory used":"")),
+    el("div",null,[a.title&&name,a.model,a.tokens&&amount(a.tokens+(a.subTokens||0))+" tokens",a.costUSD&&"$"+a.costUSD.toFixed(2)].filter(Boolean).join(", ")));
+  const tools=actions(actionButton("Restart Claude",{action:"restart",session:p.session},"restart"),
+    actionButton("Put to sleep",{action:"sleep",session:p.session},"sleep this session"));
+  tools.classList.add("pair");
+  n.append(facts,tools);
   return n;
 }
 function subDetail(s){
@@ -580,10 +584,13 @@ $("say").onsubmit=async e=>{
       $("code").value="";
       notes.set(session,"Paired.");
     }else{
+      const to=tabs.flatMap(t=>t.panes).find(p=>p.session===session);
       await post("/api/say",{session,text});
       drafts.delete(session);
       if(saying===session)$("text").value="";
-      notes.set(session,"Sent.");
+      notes.delete(session);
+      toast("Sent to "+(to?.agent?.title||to?.label||"Claude"));
+      if(selected?.session===session)show(null);
     }
   }catch(error){
     notes.set(session,error.message);
@@ -616,6 +623,19 @@ function move(id,step){
   redraw();
 }
 let asleep=[],armed="",acting=false,actionNote="",actionFor="";
+function head(text,state,word){
+  put($("heading"),text);
+  $("headState").className=state?"badge "+state:"";
+  put($("headState"),word||"");
+}
+let toastTimer;
+function toast(text){
+  clearTimeout(toastTimer);
+  put($("toast"),text);
+  $("toast").hidden=false;
+  toastTimer=setTimeout(()=>$("toast").hidden=true,3500);
+}
+const viewing=()=>JSON.stringify(selected);
 function actionButton(text,body,sure){
   const id=JSON.stringify(body),b=el("button",armed===id?"armed":null,armed===id?"Tap again to "+sure:text);
   b.type="button";
@@ -637,11 +657,15 @@ async function act(body,id){
     actionNote="Pair this device first: open a Claude and enter a code from hive pair.";
     return redraw();
   }
+  const from=viewing();
   acting=true;
   actionNote="Working…";
   redraw();
   try{
-    actionNote=(await post("/api/action",body,60000)).done;
+    const done=(await post("/api/action",body,60000)).done;
+    actionNote="";
+    if(selected&&viewing()===from)show(null);
+    toast(done);
   }catch(error){
     actionNote=error.message;
   }
@@ -714,7 +738,7 @@ function repoFold(id,group){
 }
 function oldDetail(){
   const n=el("div","sleepers");
-  n.append(el("div","title","Sleeping"));
+  head("Sleeping");
   if(actionNote&&/"(wake|resume)"/.test(actionFor))n.append(el("div","meta",actionNote));
   if(oldError)n.append(el("div","meta warn",oldError));
   else if(!old)n.append(el("div","empty","Looking…"));
@@ -727,22 +751,24 @@ $("old").onclick=()=>{
 };
 function repoDetail(t){
   const n=el("div","choices");
-  n.append(el("div","title",t.id));
+  head(t.id);
   const choice=(text,act)=>{
     const b=el("button",null,text);
     b.type="button";
     b.onclick=act;
-    n.append(b);
+    return b;
   };
-  choice("Move up",()=>move(t.id,-1));
-  choice("Move down",()=>move(t.id,1));
-  n.append(actions(actionButton("Fresh session",{action:"fresh",repo:t.id}),
-    actionButton("Sleep all of "+t.id,{action:"sleep",repo:t.id},"sleep "+t.id)));
-  n.append(el("div","meta","Claude app sessions: "+(t.remote?"on":"off")),actions(actionButton(t.remote?"Stop taking sessions from the Claude app":"Take new sessions from the Claude app",
-    {action:"remote",repo:t.id,on:!t.remote},t.remote&&"stop")));
-  if(actionNote&&actionFor.startsWith(JSON.stringify({action:"remote",repo:t.id}).slice(0,-1)+","))n.append(el("div","meta",actionNote));
-  if(isHidden(t))choice("Keep showing on this phone",()=>setHidden(t.id,false));
-  else choice("Hide on this phone",()=>setHidden(t.id,true));
+  const fresh=actions(actionButton("Fresh session",{action:"fresh",repo:t.id}));
+  fresh.classList.add("primary");
+  const order=el("div","choices pair");
+  order.append(choice("Move up",()=>move(t.id,-1)),choice("Move down",()=>move(t.id,1)));
+  const remote=actions(actionButton(t.remote?"Stop taking sessions from the Claude app":"Take new sessions from the Claude app",
+    {action:"remote",repo:t.id,on:!t.remote},t.remote&&"stop"));
+  if(actionNote&&actionFor.startsWith(JSON.stringify({action:"remote",repo:t.id}).slice(0,-1)+","))remote.append(el("div","meta",actionNote));
+  remote.prepend(el("div","meta",t.remote?"Claude app sessions are on":"Claude app sessions are off"));
+  const sleep=actions(actionButton("Sleep all of "+t.id,{action:"sleep",repo:t.id},"sleep "+t.id));
+  sleep.classList.add("risky");
+  n.append(fresh,order,isHidden(t)?choice("Keep showing on this phone",()=>setHidden(t.id,false)):choice("Hide on this phone",()=>setHidden(t.id,true)),remote,sleep);
   return n;
 }
 function renderStowed(){
@@ -780,12 +806,13 @@ function messageRow(m){
   return n;
 }
 function renderFeed(){
+  head("Messages");
   const sig=JSON.stringify([messages.map(m=>[m.id,ago(m.at),m.from]),[...open],mapPick]);
   if($("detail").dataset.sig===sig)return;
   const box=$("sheet").querySelector("section"),top=box.scrollTop;
   $("detail").dataset.sig=sig;
   const shown=messages.filter(picked);
-  $("detail").replaceChildren(el("div","title","Messages"),...(messages.length?[commsMap(),...shown.map(messageRow)]:[el("div","empty","No messages yet.")]));
+  $("detail").replaceChildren(...(messages.length?[commsMap(),...shown.map(messageRow)]:[el("div","empty","No messages yet.")]));
   box.scrollTop=top;
 }
 async function loadMessages(){
@@ -816,17 +843,21 @@ function renderSheet(){
   delete $("detail").dataset.sig;
   if(selected.repo){
     const t=tabs.find(t=>t.id===selected.repo);
+    if(!t)head(selected.repo);
     $("detail").replaceChildren(t?repoDetail(t):el("div","empty","Nothing open here now."));
     return;
   }
   if(selected.board){
     const t=tabs.find(t=>t.id===selected.board);
+    if(!(t&&t.board))head(selected.board);
     $("detail").replaceChildren(t&&t.board?boardDetail(t):el("div","empty","Nothing open here now."));
     return;
   }
   const pane=tabs.flatMap(t=>t.panes).find(p=>p.session===selected.session);
   const sub=pane&&selected.sub&&(pane.subagents||[]).find(s=>s.id===selected.sub);
   const body=!pane||selected.sub&&!sub?el("div","empty","This one has flown the hive."):sub?subDetail(sub):paneDetail(pane);
+  if(!pane||selected.sub&&!sub)head("Gone");
+  else if(sub)head(sub.type);
   const box=$("sheet").querySelector("section"),top=box.scrollTop;
   $("detail").replaceChildren(body);
   box.scrollTop=top;

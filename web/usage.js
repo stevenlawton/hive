@@ -14,8 +14,8 @@ function usageRow(name,percent,note){
 }
 function renderUsage(){
   const panes=tabs.flatMap(t=>t.panes.filter(p=>p.agent&&p.agent.ctxPct).map(p=>({name:t.id+" · "+(p.agent.title||p.label),percent:p.agent.ctxPct})));
+  head("Usage");
   $("detail").replaceChildren(
-    el("div","title","Usage"),
     ...windows.map(w=>usageRow(windowNames[w.kind]||w.kind,w.percent,"resets "+new Date(w.resetsAt).toLocaleString([],{weekday:"short",hour:"2-digit",minute:"2-digit"}))),
     el("div","title","Context used by each Claude"),
     ...panes.sort((a,b)=>b.percent-a.percent).map(p=>usageRow(p.name,p.percent,"of its memory")));
