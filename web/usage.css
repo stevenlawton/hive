@@ -1,0 +1,12 @@
+#usage{margin-left:auto;background:none;border:0;padding:0;min-width:40px;min-height:40px}
+#usage:not([hidden])+#feed{margin-left:0}
+.ring{display:inline-grid;place-items:center;flex:none;width:36px;height:36px;border-radius:50%;
+  background:conic-gradient(var(--claimed,#d8901a) calc(var(--used)*1%),var(--line) 0)}
+.ring.high{background:conic-gradient(var(--wait) calc(var(--used)*1%),var(--line) 0)}
+.ring span{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--surface);font-size:12px;font-weight:700}
+.usageRow{display:flex;align-items:center;gap:10px;margin:8px 0}
+.usageRow .meta{margin:0}
+header{flex-wrap:wrap;align-items:center}
+header h1{white-space:nowrap;margin-right:auto}
+header button,header a{white-space:nowrap}
+#usage,#usage:not([hidden])+#feed{margin-left:0}
