@@ -174,3 +174,30 @@ h1::before{animation:turn 7s ease-in-out infinite}
 .meta{font-size:12.5px;color:var(--muted);margin-top:5px}
 .warn{color:var(--wait)}
 .card{margin-top:12px;border-left:3px solid var(--line);padding-left:10px;font-size:14px}
+
+@media (max-width:699px){
+  .room.quiet{flex-basis:100%}
+  .board span~span{display:none}
+  .bays{flex-direction:column;gap:6px;padding:14px 6px 6px}
+  .bay,.bay.crowded{flex:none;align-items:stretch;padding:6px 8px}
+  .lead{display:grid;grid-template-columns:76px minmax(0,1fr);align-content:center;align-items:center;column-gap:10px;max-width:none;text-align:left}
+  .lead .sprite{grid-area:1/1/span 2;width:76px;height:66px}
+  .idle.lead .sprite,.none.lead .sprite{width:56px;height:49px;justify-self:center}
+  .lead .plate{grid-area:1/2;justify-self:stretch;background:none;border:0;padding:0;font-size:12.5px}
+  .lead .plate b{font-size:15px;line-height:1.3}
+  .lead .plate .about{display:inline;margin-left:8px}
+  .lead .bubble{grid-area:2/2;justify-self:start;margin:3px 0 0;min-height:0}
+  .bubble::after{display:none}
+  .bubble:has(span:empty){display:none}
+  .lead .bubble span{-webkit-line-clamp:1}
+  .waiting.lead .bubble span{-webkit-line-clamp:3}
+  .subs{flex-direction:column;gap:2px}
+  .subs:not(:empty){margin-top:6px;padding-top:6px}
+  .sub{display:grid;grid-template-columns:40px minmax(0,1fr);align-items:center;column-gap:8px;width:100%;margin-left:18px;padding-right:18px;text-align:left;min-height:40px}
+  .sub .sprite{width:40px;height:35px}
+  .sub .bubble{display:none}
+  .sub .plate{width:auto;background:none;border:0;padding:0;font-size:12px}
+  .sub .plate b{font-size:12.5px;font-weight:400;-webkit-line-clamp:1}
+  .sub.stuck .plate .state{display:block;color:var(--wait)}
+  .done{align-self:flex-start;margin-left:86px}
+}
