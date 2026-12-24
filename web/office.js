@@ -246,6 +246,18 @@ function label(n,bubble,name,state,about){
 }
 
 const reactions=[];
+const prefixOf=p=>/^([A-Z]{2,})\b/.exec(p.agent&&p.agent.title||"")?.[1];
+function byPrefix(rooms){
+  const homes=new Map();
+  rooms.forEach(t=>t.panes.forEach(p=>{
+    const prefix=prefixOf(p),count=prefix&&t.panes.filter(q=>prefixOf(q)===prefix).length;
+    if(prefix&&count>(homes.get(prefix)?.count||0))homes.set(prefix,{id:t.id,count});
+  }));
+  const home=(t,p)=>homes.get(prefixOf(p))?.id||t.id;
+  return rooms.map(room=>({...room,panes:rooms.flatMap(t=>t.panes.filter(p=>home(t,p)===room.id).map(p=>t===room?p:{...p,from:t.id}))}))
+    .filter(room=>room.panes.length);
+}
+
 function updateLead(n,p){
   const a=p.agent,state=stateOf(a),was=n.dataset.state;
   n.dataset.state=state;
@@ -255,7 +267,7 @@ function updateLead(n,p){
   const bubble=!a?"":state==="waiting"?a.ping||a.waitingFor||"Waiting for you":state==="idle"?"":a.doing||"";
   const since=a&&state!=="busy"?" "+ago(a.since):"";
   const name=p.label+(p.folded?" (folded)":""),title=a&&a.title;
-  label(n,bubble,title||name,a?wordFor(a)+since:wordFor(a),title&&name.startsWith("wt:")?name:"");
+  label(n,bubble,title||name,a?wordFor(a)+since:wordFor(a),p.from||(title&&name.startsWith("wt:")?name:""));
   updateMarks(n.querySelector(".marks"),a);
   updateGauge(n,a,a?(a.tokens||0)+(a.subTokens||0):0);
 }
@@ -812,7 +824,7 @@ function redraw(){
   renderSheet();
 }
 function render(data){
-  tabs=data.tabs;
+  tabs=byPrefix(data.tabs);
   asleep=data.asleep||[];
   if(!opened)selected=linked();
   opened=true;
