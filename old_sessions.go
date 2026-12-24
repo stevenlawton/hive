@@ -1,11 +1,15 @@
 package main
 
 import (
+	"bytes"
+	"cmp"
+	"encoding/json"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -34,11 +38,52 @@ func cachedConversation(path string, info os.FileInfo) (conversation, error) {
 	if e, ok := oldCache[path]; ok && e.at.Equal(info.ModTime()) && e.size == info.Size() {
 		return e.c, nil
 	}
-	c, err := readConversation(path, "", "")
+	c, err := peekConversation(path, info)
 	if err == nil {
 		oldCache[path] = readEntry{info.ModTime(), info.Size(), c}
 	}
 	return c, err
+}
+
+const (
+	peekHead = 64 << 10
+	peekTail = 256 << 10
+)
+
+func peekConversation(path string, info os.FileInfo) (conversation, error) {
+	c := conversation{ID: strings.TrimSuffix(filepath.Base(path), ".jsonl"), LastUsed: info.ModTime(), Title: "(untitled)"}
+	f, err := os.Open(path)
+	if err != nil {
+		return c, err
+	}
+	defer f.Close()
+	data := make([]byte, min(info.Size(), peekHead))
+	if _, err := io.ReadFull(f, data); err != nil {
+		return c, err
+	}
+	if rest := info.Size() - peekHead; rest > 0 {
+		tail := make([]byte, min(rest, peekTail))
+		if _, err := f.ReadAt(tail, info.Size()-int64(len(tail))); err != nil {
+			return c, err
+		}
+		data = append(append(data, '\n'), tail...)
+	}
+	projectDir := filepath.Base(filepath.Dir(path))
+	var aiTitle, customTitle string
+	for _, raw := range bytes.Split(data, []byte("\n")) {
+		var line transcriptLine
+		if json.Unmarshal(raw, &line) != nil {
+			continue
+		}
+		if c.CWD == "" && line.CWD != "" && projectDirName(line.CWD) == projectDir {
+			c.CWD = line.CWD
+		}
+		c.headless = c.headless || strings.HasPrefix(line.Entrypoint, "sdk")
+		aiTitle = cmp.Or(line.AITitle, aiTitle)
+		customTitle = cmp.Or(line.CustomTitle, customTitle)
+	}
+	c.Title = cmp.Or(customTitle, aiTitle, c.Title)
+	return c, nil
 }
 
 func oldSessions(r resumer, sleeping *SleepStore, limit int) []oldSession {
