@@ -10,3 +10,4 @@ header{flex-wrap:wrap;align-items:center}
 header h1{white-space:nowrap;margin-right:auto}
 header button,header a{white-space:nowrap}
 #usage,#usage:not([hidden])+#feed{margin-left:0}
+.in-app #usage{display:none}

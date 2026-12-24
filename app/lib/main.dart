@@ -7,6 +7,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import 'address.dart';
 import 'bee.dart';
+import 'usage_ring.dart';
 
 const hive = MethodChannel('hive');
 const builtInAddress = String.fromEnvironment('HIVE_ADDRESS');
@@ -78,7 +79,11 @@ class _HomeState extends State<Home> {
           problem = null;
           flying = true;
         }),
-        onPageFinished: (_) => setState(() => flying = false),
+        onPageFinished: (_) {
+          setState(() => flying = false);
+          web.runJavaScript(
+              "document.documentElement.classList.add('in-app')");
+        },
         onWebResourceError: (error) {
           if (error.isForMainFrame ?? false) {
             setState(() {
@@ -149,6 +154,10 @@ class _HomeState extends State<Home> {
           title: const Text('Hive'),
           toolbarHeight: 44,
           actions: [
+            UsageRing(
+                address: address!,
+                onPressed: () => web.runJavaScript(
+                    "document.getElementById('usage')?.click()")),
             IconButton(
                 tooltip: 'Reload',
                 onPressed: () => show(null),
