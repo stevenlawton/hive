@@ -12,3 +12,4 @@
 #hostSheet button.close{float:right;margin:0}
 #hostSheet .failed{color:var(--wait)}
 #hostSheet .done{color:var(--goal)}
+#hostSheet:focus,#hostSheet:focus-visible{outline:none}

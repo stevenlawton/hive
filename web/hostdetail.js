@@ -78,7 +78,14 @@ async function watch(){
   try{
     const was=job?.running;
     [host,job]=await Promise.all([get("/api/host",8000),get("/api/clean",8000)]);
-    if(was&&!job.running)measure();
+    if(was&&!job.running){
+      if(!job.failed){
+        sheet.close();
+        toast(job.result||"Done");
+        return;
+      }
+      measure();
+    }
     if(!asking)draw();
   }catch(e){
     problem=e.message;
