@@ -37,7 +37,7 @@ func TestOldSessionsListsWhatCanBeResumed(t *testing.T) {
 	r := resumer{cfg: &Config{ReposDir: filepath.Join(root, "repos")}, projectDir: projects,
 		sessionDir: t.TempDir(), procDir: "/proc"}
 	got := oldSessions(r, sleeping, 10)
-	if len(got) != 2 || got[0].ID != "newer" || got[1].ID != "older" || got[0].Repo != "demo" {
+	if len(got) != 2 || got[0].ID != "newer" || got[1].ID != "older" || got[0].Repo != "demo" || len(oldSessions(r, sleeping, 1)) != 1 {
 		t.Fatalf("got %+v", got)
 	}
 }
