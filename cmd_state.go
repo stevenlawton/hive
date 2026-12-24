@@ -170,12 +170,21 @@ func savedTabs(st SavedState, repos []Repo) []liveTab {
 			name = base
 		}
 		repo, ok := bySession[name]
+		isNamed := ok
+		if !ok && s.Kind == kindClaude {
+			if i := slices.IndexFunc(repos, func(r Repo) bool { return r.Path == s.Cwd }); i >= 0 {
+				repo, ok = repos[i], true
+			}
+		}
 		if !ok {
 			continue
 		}
 		parent, label := parentRepo(repos, repo), repo.Short
 		if repo.IsWorktree {
 			label = "wt:" + repo.WorktreeBranch
+		}
+		if !isNamed {
+			label = strings.TrimPrefix(s.Name, "hive-")
 		}
 		i, ok := index[parent.DirName]
 		if !ok {
