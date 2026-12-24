@@ -34,7 +34,30 @@ async function publish($: EngineInterface, link: Link) {
   )
 }
 
+async function restore($: EngineInterface, link: Link) {
+  const path = `${link.dir}/${link.session}.state.json`
+  if (!(await $.fs.exists(path))) return
+  const { busy, at, session, ...saved } = JSON.parse(await $.fs.read(path))
+  const isStillBlocked = Date.parse(saved.blockedUntil ?? '') > (await $.clock.now())
+  if (!isStillBlocked) {
+    delete saved.blockedUntil
+    delete saved.blockedWindow
+    delete saved.blockedAt
+  }
+  Object.assign(link, saved)
+}
+
+async function follow($: EngineInterface, link: Link) {
+  const session = await $.session.id()
+  if (session === link.session) return
+  link.session = session
+  link.isBusy = false
+  link.context = link.costUsd = link.measuredAt = undefined
+  await publish($, link)
+}
+
 async function tick($: EngineInterface, link: Link) {
+  await follow($, link)
   const outbox = `${link.dir}/${link.session}.outbox.json`
   if (await $.fs.exists(outbox)) {
     const message = JSON.parse(await $.fs.read(outbox)) as { id: string; text: string; join?: boolean }
@@ -55,12 +78,14 @@ export const register: Register = on => {
     if (!e.isInteractive) return out
     link.dir = `${await $.env.get('HOME')}/.local/state/hive/mod`
     link.session = await $.session.id()
+    await restore($, link)
     await publish($, link)
     $.clock.every(TICK_MS, () => tick($, link))
     return out
   })
 
   on('turn.start', async ($, e, next) => {
+    if (e.agentId !== undefined) return next(e)
     link.isBusy = true
     await publish($, link)
     return next(e)
@@ -78,11 +103,12 @@ export const register: Register = on => {
   on('classic.StopFailure', async ($, e, next) => {
     const out = await next(e)
     if (e.error !== 'rate_limit' || e.agent_id !== undefined) return out
-    const fullest = (await $.session.usage()).rateLimits
-      .filter(l => l.resetsAt)
-      .sort((a, b) => b.percentUsed - a.percentUsed)[0]
-    link.blockedUntil = fullest?.resetsAt
-    link.blockedWindow = fullest?.kind
+    const spent = (await $.session.usage()).rateLimits
+      .filter(l => l.resetsAt && l.percentUsed >= 100)
+      .sort((a, b) => Date.parse(b.resetsAt!) - Date.parse(a.resetsAt!))[0]
+    if (spent === undefined) return out
+    link.blockedUntil = spent.resetsAt
+    link.blockedWindow = spent.kind
     link.blockedAt = await $.clock.now()
     await publish($, link)
     return out
