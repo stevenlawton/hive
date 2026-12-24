@@ -7,10 +7,11 @@
 <link rel="stylesheet" href="office.css">
 <link rel="stylesheet" href="comms.css">
 <link rel="stylesheet" href="host.css">
+<link rel="stylesheet" href="usage.css">
 </head>
 <body>
 <main>
-<header><h1>Hive Office</h1><button id="old" type="button">💤 Sleeping</button><button id="feed" type="button">Messages</button><a href="/">Backlog</a></header>
+<header><h1>Hive Office</h1><button id="old" type="button">💤 Sleeping</button><button id="usage" type="button" aria-label="Usage" hidden></button><button id="feed" type="button">Messages</button><a href="/">Backlog</a></header>
 <div id="status">Loading…</div>
 <section id="host" aria-label="Host" hidden></section>
 <h2 id="needsCount" hidden></h2>
@@ -36,5 +37,6 @@
 <script src="office.js"></script>
 <script src="comms.js"></script>
 <script src="host.js"></script>
+<script src="usage.js"></script>
 </body>
 </html>
