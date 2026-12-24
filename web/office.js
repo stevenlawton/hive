@@ -665,6 +665,9 @@ function repoDetail(t){
   choice("Move down",()=>move(t.id,1));
   n.append(actions(actionButton("Fresh session",{action:"fresh",repo:t.id}),
     actionButton("Put to sleep",{action:"sleep",repo:t.id},"sleep "+t.id)));
+  n.append(el("div","meta","Claude app sessions: "+(t.remote?"on":"off")),actions(actionButton(t.remote?"Stop taking sessions from the Claude app":"Take new sessions from the Claude app",
+    {action:"remote",repo:t.id,on:!t.remote},t.remote&&"stop")));
+  if(actionNote&&actionFor.startsWith(JSON.stringify({action:"remote",repo:t.id}).slice(0,-1)+","))n.append(el("div","meta",actionNote));
   if(isHidden(t))choice("Keep showing on this phone",()=>setHidden(t.id,false));
   else choice("Hide on this phone",()=>setHidden(t.id,true));
   return n;
