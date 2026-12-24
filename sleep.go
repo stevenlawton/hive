@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -265,14 +264,7 @@ func liveSessionState(name string) sessionState {
 	return s
 }
 
-func (m *model) sleepOps() sleepOps {
-	return sleepOps{
-		current: func() (SavedState, error) { return collectState(m.state) },
-		state:   liveSessionState,
-		ask:     func(name string) { go sendCannedOps(name, cannedSendPlan(false, wrapUpPrompt)) },
-		kill:    TmuxKillSession,
-	}
-}
+func (m *model) sleepOps() sleepOps { return tmuxSleepOps(m.state) }
 
 func (m *model) botDrivenSessions() map[string]bool {
 	out := map[string]bool{}
@@ -345,13 +337,7 @@ func (m *model) beginSleep(repo string) {
 		m.err = err
 		return
 	}
-	all := m.sleeping.Load()
-	entry := &sleepingRepo{Since: time.Now()}
-	for _, t := range targets {
-		entry.Draining = append(entry.Draining, drainingSession{Name: t.Name})
-	}
-	all[repo] = entry
-	if err := m.sleeping.Save(all); err != nil {
+	if err := queueSleep(m.sleeping, repo, targets); err != nil {
 		m.err = err
 		return
 	}
@@ -359,20 +345,11 @@ func (m *model) beginSleep(repo string) {
 }
 
 func (m *model) advanceSleep() {
-	var repos []string
-	for repo, entry := range m.sleeping.Load() {
-		if len(entry.Draining) > 0 {
-			repos = append(repos, repo)
-		}
+	closed, err := drainSleepers(m.sleeping, m.sleepOps())
+	if err != nil {
+		m.err = err
 	}
-	sort.Strings(repos)
-	for _, repo := range repos {
-		closed, err := drainRepo(m.sleeping, repo, m.sleepOps(), time.Now())
-		if err != nil {
-			m.err = fmt.Errorf("sleep %s: %w", repo, err)
-		}
-		m.forgetSessions(closed)
-	}
+	m.forgetSessions(closed)
 	m.refreshAsleep()
 }
 
@@ -412,6 +389,8 @@ func (m *model) forgetSessions(names []string) {
 
 func (m *model) wake(repo string) {
 	running := resumer{sessionDir: sessionsDir(), procDir: "/proc"}.running
+	sleepMu.Lock()
+	defer sleepMu.Unlock()
 	_, err := wakeRepo(m.sleeping, repo, TmuxHasSession, func(s SavedSession) error {
 		return startSaved(m.cfg, s, running)
 	})
