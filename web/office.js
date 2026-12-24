@@ -503,8 +503,8 @@ function paneDetail(p){
   n.append(...pursuitDetail(a));
   if(a.ping)n.append(el("div","doing warn","Ping: "+a.ping));
   if(a.waitingFor)n.append(el("div","doing warn","Waiting on: "+a.waitingFor));
-  if(a.doing)n.append(el("div","doing",(a.state==="busy"?"Now: ":"Last: ")+a.doing));
-  if(a.said)n.append(el("div","said",a.said.replace(/\*\*|`/g,"")));
+  if(a.doing&&!asks(a))n.append(el("div","doing",(a.state==="busy"?"Now: ":"Last: ")+a.doing));
+  if(a.said&&!asks(a))n.append(el("div","said",a.said.replace(/\*\*|`/g,"")));
   n.append(el("div","meta",[wordFor(a).toLowerCase()+" for "+ago(a.since),a.model,a.ctxPct&&Math.round(a.ctxPct)+"% context",a.tokens&&amount(a.tokens+(a.subTokens||0))+" tokens burned"+(a.subTokens?" ("+amount(a.subTokens)+" by subagents)":""),a.costUSD&&"$"+a.costUSD.toFixed(2)].filter(Boolean).join(" · ")));
   n.append(actions(actionButton("Restart Claude",{action:"restart",session:p.session},"restart"),
     actionButton("Put to sleep",{action:"sleep",session:p.session},"sleep this session")));
@@ -542,6 +542,14 @@ function renderSay(){
   $("send").hidden=paired&&dialog;
   $("send").disabled=sending;
   $("text").placeholder="Reply to "+(agent.title||pane.label);
+  const asking=asks(agent);
+  $("ask").hidden=!asking;
+  if(asking){
+    put($("question"),agent.ask);
+    put($("about"),agent.about||"");
+    $("yes").hidden=!paired||!yesOrNo(agent.ask);
+    $("yes").disabled=sending;
+  }
   put($("send"),paired?"Send":"Pair this device");
   put($("sayNote"),!paired?notes.get(saying)||"Run hive pair on your computer to get a code.":dialog?"Claude is waiting on a dialog. Answer it at the desk.":notes.get(saying)||"");
 }
@@ -555,6 +563,10 @@ async function post(path,body,wait=12000){
   return data;
 }
 $("text").oninput=()=>drafts.set(saying,$("text").value);
+$("yes").onclick=()=>{
+  $("text").value="Yes";
+  $("say").requestSubmit();
+};
 $("say").onsubmit=async e=>{
   e.preventDefault();
   const session=saying,text=$("text").value.trim();
@@ -831,13 +843,17 @@ $("close").onclick=$("scrim").onclick=()=>show(null);
 document.addEventListener("keydown",e=>{if(e.key==="Escape")show(null)});
 
 let gates=[],gatesAt=0;
-const asks=a=>["idle","shell"].includes(stateOf(a))&&/\?[*_"'`)]*$/.test((a.said||"").trim());
+const asks=a=>["idle","shell"].includes(stateOf(a))&&!!a.ask;
+const yesOrNo=q=>{
+  const last=q.trim().split(/(?<=[.!?:])\s+/).pop();
+  return /^(do|shall|should|can|may|want|would|ok|okay|happy|is it ok|go ahead)\b/i.test(last)&&!/\bor\b/i.test(last);
+};
 function waitingOnYou(){
   const panes=tabs.flatMap(t=>t.panes.map(p=>({p,name:t.id+" · "+(p.agent?.title||p.label)})));
   const row=({p,name},why,urgent)=>({key:p.session,name,why,urgent,act:()=>show({session:p.session})});
   return [
     ...panes.filter(x=>stateOf(x.p.agent)==="waiting").map(x=>row(x,x.p.agent.ping||x.p.agent.waitingFor||"needs you",true)),
-    ...panes.filter(x=>asks(x.p.agent)).map(x=>row(x,x.p.agent.said.trim().split(/(?<=[.!?])\s+/).pop())),
+    ...panes.filter(x=>asks(x.p.agent)).map(x=>({...row(x,x.p.agent.ask),asking:true})),
     ...gates.map(g=>({key:"gate "+g.repo+" "+g.id,name:g.repo+" · "+g.subject,why:g.kind,act:()=>{location.href="/"}})),
   ];
 }
@@ -850,7 +866,7 @@ function renderNeeds(){
     return n;
   },(n,w)=>{
     n.onclick=w.act;
-    n.className=w.urgent?"urgent":"";
+    n.className=w.urgent?"urgent":w.asking?"asking":"";
     put(n.children[0],w.name);
     put(n.children[1],w.why);
   });
