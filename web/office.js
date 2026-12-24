@@ -483,7 +483,7 @@ function renderSay(){
   $("send").disabled=sending;
   $("text").placeholder="Reply to "+pane.label;
   put($("send"),paired?"Send":"Pair this device");
-  put($("sayNote"),!paired?"Run hive pair on your computer to get a code.":dialog?"Claude is waiting on a dialog. Answer it at the desk.":notes.get(saying)||"");
+  put($("sayNote"),!paired?notes.get(saying)||"Run hive pair on your computer to get a code.":dialog?"Claude is waiting on a dialog. Answer it at the desk.":notes.get(saying)||"");
 }
 async function post(path,body){
   const headers={"Content-Type":"application/json"};
@@ -515,7 +515,6 @@ $("say").onsubmit=async e=>{
     }
   }catch(error){
     notes.set(session,error.message);
-    if(!key())alert(error.message);
   }
   sending=false;
   renderSay();
