@@ -253,13 +253,13 @@ function updateLead(n,p){
   const bubble=!a?"":state==="waiting"?a.ping||a.waitingFor||"Waiting for you":state==="idle"?"":a.doing||"";
   const since=a&&state!=="busy"?" "+ago(a.since):"";
   const name=p.label+(p.folded?" (folded)":""),title=a&&a.title;
-  label(n,bubble,title||name,a?wordFor(a)+since:wordFor(a),title?name:"");
+  label(n,bubble,title||name,a?wordFor(a)+since:wordFor(a),title&&name.startsWith("wt:")?name:"");
 }
 function updateSub(n,s){
   const quiet=isQuiet(s);
   classes(n,{busy:!quiet,stuck:quiet});
   draw(n,s.id,quiet?"stuck":"busy",null);
-  label(n,quiet?"Quiet "+ago(s.lastActive):(s.doing||"").split(":")[0],s.type,"",s.description);
+  label(n,quiet?"Quiet "+ago(s.lastActive):(s.doing||"").split(":")[0],s.description,quiet?"Quiet "+ago(s.lastActive):"",s.type==="general-purpose"?"":s.type);
 }
 
 const calm=matchMedia("(prefers-reduced-motion:reduce)");
