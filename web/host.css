@@ -1,5 +1,6 @@
-#host{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0}
-@media(max-width:560px){#host{grid-template-columns:repeat(2,1fr)}}
+#host{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0}
+@media(max-width:560px){#host .meter:not(.cpu) span{flex-basis:100%}}
+#host .cpu{grid-column:1/-1}
 #host .meter{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 6px;background:var(--surface);
   border:1px solid var(--line);border-radius:8px;padding:5px 8px;font-size:13px;font-variant-numeric:tabular-nums}
 #host .meter span{color:var(--muted)}
@@ -7,3 +8,8 @@
   background:linear-gradient(90deg,var(--goal) var(--fill),var(--line) var(--fill))}
 #host .meter.high i{background:linear-gradient(90deg,var(--wait) var(--fill),var(--line) var(--fill))}
 #host.stale{opacity:.45}
+#host .cores{flex-basis:100%;display:grid;grid-template-columns:repeat(auto-fill,minmax(30px,1fr));
+  gap:5px;justify-items:center;margin-top:6px}
+#host .core{--ring:var(--goal);width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:11px;
+  background:radial-gradient(closest-side,var(--surface) 72%,transparent 74%),conic-gradient(var(--ring) var(--fill),var(--line) 0)}
+#host .core.high{--ring:var(--wait)}
