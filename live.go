@@ -50,6 +50,8 @@ type liveAgent struct {
 	Title      string    `json:"title,omitempty"`
 	Doing      string    `json:"doing,omitempty"`
 	Said       string    `json:"said,omitempty"`
+	Ask        string    `json:"ask,omitempty"`
+	About      string    `json:"about,omitempty"`
 	Since      time.Time `json:"since"`
 	CtxPct     float64   `json:"ctxPct,omitempty"`
 	CtxTokens  int       `json:"ctxTokens,omitempty"`
@@ -212,6 +214,8 @@ func describeClaude(meta claudeSessionMeta, projectDir string, now time.Time) (*
 		doing, said, _ := lastActivity(transcripts[0])
 		agent.Doing, agent.Said = cmp.Or(agent.Doing, doing), cmp.Or(agent.Said, said)
 	}
+	agent.Ask, agent.About = closingQuestion(agent.Said)
+	agent.Said = clipMiddle(agent.Said, liveSaidRunes, liveSaidTail)
 
 	busy := meta.Status == "busy" || meta.Status == "waiting"
 	agent.Goal, agent.Loop = transcriptPursuits(transcripts[0], time.UnixMilli(meta.StartedAt), busy, now)
@@ -388,7 +392,7 @@ func lastActivity(path string) (doing, said string, interrupted bool) {
 					doing += ": " + clip(detail, liveDescriptionRunes)
 				}
 			case block.Type == "text" && said == "":
-				said = clip(block.Text, liveSaidRunes)
+				said = tidyParagraphs(block.Text)
 			}
 		}
 	}
