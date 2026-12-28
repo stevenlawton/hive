@@ -62,6 +62,7 @@ type liveAgent struct {
 	modelID    string
 	ctxWindow  int
 	transcript string
+	modSaid    string
 	CostUSD    float64   `json:"costUSD,omitempty"`
 	Model      string    `json:"model,omitempty"`
 	Verdict    string    `json:"verdict,omitempty"`
@@ -154,7 +155,7 @@ func apiLive(w http.ResponseWriter, r *http.Request) {
 				pane.Agent.Ping = p.Text
 			}
 			if pane.Agent.needsYou() {
-				pane.Agent.Full = wholeMessage(pane.Agent.transcript)
+				pane.Agent.Full = wholeMessage(pane.Agent.transcript, pane.Agent.modSaid)
 			}
 			if s, ok := snapshots[pane.Session]; ok && s.SessionID == meta.SessionID {
 				pane.Agent.CtxPct, pane.Agent.CostUSD = s.CtxPct, s.CostUSD
@@ -218,7 +219,8 @@ func describeClaude(meta claudeSessionMeta, projectDir string, now time.Time) (*
 		return agent, nil
 	}
 	agent.transcript = transcripts[0]
-	agent.Doing, agent.Said = modActivity(meta.SessionID, now)
+	agent.Doing, agent.modSaid = modActivity(meta.SessionID, now)
+	agent.Said = tidyParagraphs(agent.modSaid)
 	if meta.WaitingFor != "" || meta.Status == "waiting" {
 		if state, ok := readModState(meta.SessionID, now); ok && state.Asking != nil {
 			agent.Asking, agent.Popup = state.Asking.ID, state.Asking.Questions
@@ -437,7 +439,23 @@ func (a *liveAgent) needsYou() bool {
 	return a.WaitingFor != "" || a.State == "waiting" || a.Ping != "" || a.Ask != ""
 }
 
-func wholeMessage(path string) string {
+const sameMessageRunes = 80
+
+func wholeMessage(path, latest string) string {
+	text := lastStoredText(path)
+	if latest = strings.TrimSpace(latest); latest != "" {
+		head := []rune(latest)
+		if !strings.HasPrefix(text, string(head[:min(len(head), sameMessageRunes)])) {
+			text = latest
+		}
+	}
+	if runes := []rune(text); len(runes) > liveFullRunes {
+		return "…" + string(runes[len(runes)-liveFullRunes:])
+	}
+	return text
+}
+
+func lastStoredText(path string) string {
 	data, err := transcriptTail(path)
 	if err != nil {
 		return ""
@@ -459,9 +477,6 @@ func wholeMessage(path string) string {
 		for j := len(entry.Message.Content) - 1; j >= 0; j-- {
 			block := entry.Message.Content[j]
 			if text := strings.TrimSpace(block.Text); block.Type == "text" && text != "" {
-				if runes := []rune(text); len(runes) > liveFullRunes {
-					return "…" + string(runes[len(runes)-liveFullRunes:])
-				}
 				return text
 			}
 		}

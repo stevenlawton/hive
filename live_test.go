@@ -120,7 +120,14 @@ func TestWholeMessageKeepsEveryLine(t *testing.T) {
 	if err := os.WriteFile(path, append(append(line, '\n'), tool...), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := wholeMessage(path); got != text {
+	if got := wholeMessage(path, ""); got != text {
 		t.Fatalf("got %q", got)
+	}
+	if got := wholeMessage(path, text[:200]+" … Last question?"); got != text {
+		t.Fatalf("clipped copy of the same message: got %q", got)
+	}
+	newer := "A newer message.\n\nNot stored yet?"
+	if got := wholeMessage(path, newer); got != newer {
+		t.Fatalf("message still in flight: got %q", got)
 	}
 }

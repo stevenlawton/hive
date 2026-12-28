@@ -7,7 +7,7 @@ import type {
 
 const TICK_MS = 1000
 const BEAT_MS = 5000
-const SAID_CHARS = 2000
+const SAID_CHARS = 8000
 const SAID_TAIL_CHARS = 200
 const MESSAGE_CHARS = 4000
 
