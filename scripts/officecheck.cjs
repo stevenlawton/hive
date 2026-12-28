@@ -43,7 +43,7 @@ const api = {
       panes: [
         { session: 'hive-example', label: 'example', agent: agent('EXAMPLE sender', 'busy'), subagents: [subagent('one', true), subagent('two', false)] },
         { session: 'hive-example-wt-other', label: 'wt:other', agent: agent('EXAMPLE receiver', 'idle') },
-        { session: 'hive-example-wt-popup', label: 'wt:popup', agent: { ...agent('EXAMPLE asker', 'waiting'), waitingFor: 'input needed', said: 'An older message', popup: [{ question: 'Send the example commits to the example remote?', choices: [{ label: 'Send them', description: 'Gets a copy off this machine.' }, { label: 'Leave them', description: 'They stay here only.' }] }] } }
+        { session: 'hive-example-wt-popup', label: 'wt:popup', agent: { ...agent('EXAMPLE asker', 'waiting'), waitingFor: 'input needed', asking: 'q1', said: 'An older message', popup: [{ question: 'Send the example commits to the example remote?', choices: [{ label: 'Send them', description: 'Gets a copy off this machine.' }, { label: 'Leave them', description: 'They stay here only.' }] }] } }
       ]
     }]
   }),
@@ -126,9 +126,10 @@ const api = {
     await page.evaluate(() => localStorage.setItem('hiveKey', 'example'))
     await page.evaluate(() => { location.hash = 'hive-example-wt-popup' })
     await page.waitForTimeout(600)
-    if (await page.locator('#sheet .popup li').count() !== 2) problems.push('an open popup does not show its choices')
-    if (await page.locator('#sheet .said').count()) problems.push('an open popup still shows the older message')
-    if (!(await page.locator('#sayNote').textContent()).startsWith('Pick one')) problems.push('a paired phone is not told where to answer a popup')
+    if (await page.locator('#sheet .popup .choice').count() !== 2) problems.push('an open popup does not show its choices')
+    if (!await page.locator('#send').isDisabled()) problems.push('an answer can be sent before anything is picked')
+    await page.locator('#sheet .popup .choice').first().click()
+    if (await page.locator('#send').isDisabled()) problems.push('picking a choice does not let it be sent')
     await page.screenshot({ path: shot.replace('.png', '-popup.png') })
   } catch (e) {
     problems.push(e.message.split('\n')[0])

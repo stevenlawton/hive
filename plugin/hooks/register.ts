@@ -25,10 +25,19 @@ type Link = {
   rateLimits: SessionRateLimit[]
   delivered: string
   beatAt: number
+  asking?: Asking
 }
 
-type Popup = { question: string; choices: { label: string; description?: string }[] }
-type Activity = { doing?: { name: string; detail: string }; said?: string; popup?: Popup[] }
+type Question = {
+  question: string
+  multi: boolean
+  choices: { label: string; description: string }[]
+}
+type Asking = { id: string; questions: Question[] }
+type Offer = { id: string; pick: (answers: Record<string, string>) => void }
+type Desk = { offer?: Offer }
+
+type Activity = { doing?: { name: string; detail: string }; said?: string }
 
 async function publish($: EngineInterface, link: Link) {
   if (link.dir === '') return
@@ -43,7 +52,7 @@ async function publish($: EngineInterface, link: Link) {
 async function restore($: EngineInterface, link: Link) {
   const path = `${link.dir}/${link.session}.state.json`
   if (!(await $.fs.exists(path))) return
-  const { busy, at, session, ...saved } = JSON.parse(await $.fs.read(path))
+  const { busy, at, session, asking, ...saved } = JSON.parse(await $.fs.read(path))
   const isStillBlocked = Date.parse(saved.blockedUntil ?? '') > (await $.clock.now())
   if (!isStillBlocked) {
     delete saved.blockedUntil
@@ -58,12 +67,30 @@ async function follow($: EngineInterface, link: Link) {
   if (session === link.session) return
   link.session = session
   link.isBusy = false
+  link.asking = undefined
   link.context = link.costUsd = link.measuredAt = undefined
   await publish($, link)
 }
 
-async function tick($: EngineInterface, link: Link) {
+async function collect($: EngineInterface, link: Link, desk: Desk) {
+  const path = `${link.dir}/${link.session}.answer.json`
+  if (!(await $.fs.exists(path))) return
+  const { id, answers } = JSON.parse(await $.fs.read(path))
+  await $.fs.remove(path)
+  if (desk.offer?.id === id) desk.offer.pick(answers)
+}
+
+function questionsOf(questions: readonly any[]): Question[] {
+  return questions.map(q => ({
+    question: String(q.question),
+    multi: q.multiSelect === true,
+    choices: q.options.map((o: any) => ({ label: String(o.label), description: String(o.description ?? '') })),
+  }))
+}
+
+async function tick($: EngineInterface, link: Link, desk: Desk) {
   await follow($, link)
+  await collect($, link, desk)
   const outbox = `${link.dir}/${link.session}.outbox.json`
   if (await $.fs.exists(outbox)) {
     const message = JSON.parse(await $.fs.read(outbox)) as { id: string; text: string; join?: boolean }
@@ -76,24 +103,12 @@ async function tick($: EngineInterface, link: Link) {
   }
 }
 
-function popupOf(input: any): Popup[] | undefined {
-  if (!Array.isArray(input?.questions)) return undefined
-  return input.questions.map((q: any) => ({
-    question: String(q?.question ?? ''),
-    choices: (Array.isArray(q?.options) ? q.options : []).map((o: any) => ({
-      label: String(o?.label ?? ''),
-      description: String(o?.description ?? ''),
-    })),
-  }))
-}
-
 function note(activity: Activity, content: readonly Record<string, any>[]) {
   let isChanged = false
   for (const block of content) {
     if (block.type === 'tool_use') {
       const file = String(block.input?.file_path ?? '').split('/').pop() ?? ''
       activity.doing = { name: String(block.name), detail: String(block.input?.description || file) }
-      activity.popup = block.name === 'AskUserQuestion' ? popupOf(block.input) : undefined
       isChanged = true
     } else if (block.type === 'text' && block.text?.trim()) {
       const said = String(block.text)
@@ -143,6 +158,28 @@ export const register: Register = on => {
   const activity: Activity = {}
   const link: Link = { dir: '', session: '', isBusy: false, rateLimits: [], delivered: '', beatAt: 0 }
 
+  const desk: Desk = {}
+
+  on('tool.call', { tool: 'AskUserQuestion' }, async ($, e, next) => {
+    const id = e.tool_use_id
+    if (link.dir === '' || e.agentId !== undefined || id === undefined) return next(e)
+    let pick: Offer['pick'] = () => {}
+    const phone = new Promise<Record<string, string>>(done => (pick = done))
+    desk.offer = { id, pick }
+    link.asking = { id, questions: questionsOf(e.questions) }
+    await publish($, link).catch(() => {})
+    try {
+      const won = await Promise.race([
+        next(e).then(ran => ({ ran })),
+        phone.then(answers => ({ answers })),
+      ])
+      return 'ran' in won ? won.ran : { result: { questions: e.questions, answers: won.answers } }
+    } finally {
+      desk.offer = link.asking = undefined
+      await publish($, link).catch(() => {})
+    }
+  }).catch(($, e, next) => next(e))
+
   on('session.start', async ($, e, next) => {
     const out = await next(e)
     if (!e.isInteractive) return out
@@ -150,7 +187,7 @@ export const register: Register = on => {
     link.session = await $.session.id()
     await restore($, link)
     await publish($, link)
-    $.clock.every(TICK_MS, () => tick($, link))
+    $.clock.every(TICK_MS, () => tick($, link, desk))
     return out
   })
 

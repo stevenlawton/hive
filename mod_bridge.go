@@ -27,6 +27,7 @@ type modState struct {
 	MeasuredAt    int64          `json:"measuredAt"`
 	Context       *modContext    `json:"context"`
 	CostUSD       *float64       `json:"costUsd"`
+	Asking        *modAsking     `json:"asking,omitempty"`
 }
 
 type modRateLimit struct {
@@ -38,6 +39,20 @@ type modRateLimit struct {
 type modContext struct {
 	Tokens  *int     `json:"tokens"`
 	Percent *float64 `json:"percent"`
+}
+
+type livePopup struct {
+	Question string `json:"question"`
+	Multi    bool   `json:"multi,omitempty"`
+	Choices  []struct {
+		Label       string `json:"label"`
+		Description string `json:"description,omitempty"`
+	} `json:"choices"`
+}
+
+type modAsking struct {
+	ID        string      `json:"id"`
+	Questions []livePopup `json:"questions"`
 }
 
 type modMessage struct {
@@ -179,36 +194,27 @@ func applyModMeasure(s *SessionSnapshot, now time.Time) bool {
 	return true
 }
 
-type livePopup struct {
-	Question string `json:"question"`
-	Choices  []struct {
-		Label       string `json:"label"`
-		Description string `json:"description,omitempty"`
-	} `json:"choices"`
-}
-
-func modActivity(id string, now time.Time) (doing, said string, popup []livePopup) {
+func modActivity(id string, now time.Time) (doing, said string) {
 	if _, live := readModState(id, now); !live {
-		return "", "", nil
+		return "", ""
 	}
 	data, err := os.ReadFile(filepath.Join(modDir(), id+".activity.json"))
 	if err != nil {
-		return "", "", nil
+		return "", ""
 	}
 	var activity struct {
 		Doing struct {
 			Name   string `json:"name"`
 			Detail string `json:"detail"`
 		} `json:"doing"`
-		Said  string      `json:"said"`
-		Popup []livePopup `json:"popup"`
+		Said string `json:"said"`
 	}
 	if json.Unmarshal(data, &activity) != nil {
-		return "", "", nil
+		return "", ""
 	}
 	doing = activity.Doing.Name
 	if doing != "" && activity.Doing.Detail != "" {
 		doing += ": " + clip(activity.Doing.Detail, liveDescriptionRunes)
 	}
-	return doing, tidyParagraphs(activity.Said), activity.Popup
+	return doing, tidyParagraphs(activity.Said)
 }

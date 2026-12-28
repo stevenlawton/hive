@@ -1,4 +1,4 @@
-import { expect, test } from 'claude-code/testing'
+import { expect, mock, test } from 'claude-code/testing'
 
 const resetsAt = '2026-12-27T09:00:00.000Z'
 
@@ -84,36 +84,6 @@ test('the latest tool and words are written for the phone view', async ($, on) =
   expect(activity).toContain('"said":"Running it."')
 })
 
-test('an open popup is written with its choices, and dropped at the next tool', async ($, on) => {
-  const written: Record<string, string> = {}
-  on('env.get', () => ({ value: '/home/x' }))
-  on('session.id', () => ({ value: 's1' }))
-  on('session.start', (_, e) => ({ cwd: e.cwd }))
-  on('clock.now', () => ({ value: 1000 }))
-  on('clock.every', () => ({ value: undefined }))
-  on('fs.exists', () => ({ value: false }))
-  on('fs.write', (_, e) => {
-    written[e.path] = e.text
-    return { value: undefined }
-  })
-  on('session.append', (_, e, next) => next(e))
-  const use = (name: string, input: Record<string, unknown>) =>
-    $.session.append({
-      message: { type: 'assistant', role: 'assistant', content: [{ type: 'tool_use', id: name, name, input }] },
-    })
-  const activity = () => written['/home/x/.local/state/hive/mod/s1.activity.json']
-
-  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
-  await use('AskUserQuestion', {
-    questions: [{ question: 'Push it?', options: [{ label: 'Push', description: 'Sends it' }, { label: 'Wait' }] }],
-  })
-  expect(activity()).toContain('"question":"Push it?"')
-  expect(activity()).toContain('"label":"Push","description":"Sends it"')
-
-  await use('Bash', { description: 'Run the tests' })
-  expect(activity()).not.toContain('popup')
-})
-
 for (const { name, tool, isError, isWriteBroken, count } of [
   { name: 'a delivered message is recorded', tool: 'SendMessage', isError: false, isWriteBroken: false, count: 1 },
   { name: 'a failed send is not recorded', tool: 'SendMessage', isError: true, isWriteBroken: false, count: 0 },
@@ -154,5 +124,53 @@ for (const { name, tool, isError, isWriteBroken, count } of [
     const messages = Object.keys(written).filter(path => path.endsWith('.message.json'))
     expect(messages.length).toBe(count)
     if (count) expect(written[messages[0]!]).toContain('"to":"peer"')
+  })
+}
+
+for (const { name, fromPhone, answers } of [
+  { name: 'an answer from the phone settles the question', fromPhone: true, answers: { 'Push it?': 'Push' } },
+  { name: 'an answer meant for another question is ignored', fromPhone: false, answers: { 'Push it?': 'Wait' } },
+]) {
+  test(name, async ($, on) => {
+    const files: Record<string, string> = {}
+    const state = '/home/x/.local/state/hive/mod/s1.state.json'
+    const clock = mock.clock(on, { now: 1000 })
+    let atDesk: (answers: Record<string, string>) => void = () => {}
+    on('env.get', () => ({ value: '/home/x' }))
+    on('session.id', () => ({ value: 's1' }))
+    on('session.start', (_, e) => ({ cwd: e.cwd }))
+    on('fs.exists', (_, e) => ({ value: e.path in files }))
+    on('fs.read', (_, e) => ({ value: files[e.path]! }))
+    on('fs.remove', (_, e) => {
+      delete files[e.path]
+      return { value: undefined }
+    })
+    on('fs.write', (_, e) => {
+      files[e.path] = e.text
+      return { value: undefined }
+    })
+    const asked = new Promise<void>(opened => {
+      on('tool.call', { tool: 'AskUserQuestion' }, (_, e) => {
+        opened()
+        return new Promise(done => (atDesk = picked => done({ result: { questions: e.questions, answers: picked } })))
+      })
+    })
+
+    await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+    const call = $.tool.call({
+      tool: 'AskUserQuestion',
+      tool_use_id: 'q1',
+      questions: [
+        { question: 'Push it?', header: 'Push', multiSelect: false, options: [{ label: 'Push', description: 'Sends it' }, { label: 'Wait', description: '' }] },
+      ],
+    })
+    await asked
+    expect(files[state]).toContain('"asking":{"id":"q1"')
+    files['/home/x/.local/state/hive/mod/s1.answer.json'] = JSON.stringify({ id: fromPhone ? 'q1' : 'old', answers: { 'Push it?': 'Push' } })
+    await clock.advance(1000)
+    if (!fromPhone) atDesk({ 'Push it?': 'Wait' })
+    const ran = await call
+    expect((ran.result as { answers: unknown }).answers).toEqual(answers)
+    expect(files[state]).not.toContain('asking')
   })
 }

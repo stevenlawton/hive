@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -116,4 +117,65 @@ func TestSay(t *testing.T) {
 	os.Remove(outbox)
 	meta.WaitingFor = "permission prompt"
 	expect(409, key, say)
+}
+
+func TestAnswer(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	code, _ := newPairCode(time.Now())
+	key, err := redeemPairCode(code, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, oldPane, oldWait := publishedTabs.Load(), paneClaude, sayPickup
+	t.Cleanup(func() { publishedTabs.Store(old); paneClaude, sayPickup = oldPane, oldWait })
+	sayPickup = 200 * time.Millisecond
+	publishedTabs.Store(&[]liveTab{{Panes: []livePane{{Session: "p"}}}})
+	paneClaude = func(string) (claudeSessionMeta, bool) {
+		return claudeSessionMeta{SessionID: "s1", Status: "waiting"}, true
+	}
+	send := func(want int, key, id string, answers map[string]string) {
+		t.Helper()
+		data, _ := json.Marshal(map[string]any{"session": "p", "id": id, "answers": answers})
+		req := httptest.NewRequest("POST", "/api/answer", bytes.NewReader(data))
+		req.Header.Set("Authorization", "Bearer "+key)
+		rec := httptest.NewRecorder()
+		apiAnswer(rec, req)
+		if rec.Code != want {
+			t.Fatalf("status = %d %s, want %d", rec.Code, rec.Body, want)
+		}
+	}
+	answers := map[string]string{"Push it?": "Push"}
+	send(401, "wrong", "q1", answers)
+	send(409, key, "q1", answers)
+
+	if err := os.MkdirAll(modDir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	state, _ := json.Marshal(modState{Session: "s1", At: time.Now().UnixMilli(), Asking: &modAsking{ID: "q1", Questions: []livePopup{{Question: "Push it?"}}}})
+	if err := os.WriteFile(filepath.Join(modDir(), "s1.state.json"), state, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	send(409, key, "old", answers)
+	send(400, key, "q1", map[string]string{})
+	send(504, key, "q1", answers)
+	path := filepath.Join(modDir(), "s1.answer.json")
+	if fileExists(path) {
+		t.Fatal("undelivered answer left behind")
+	}
+
+	got := make(chan string, 1)
+	go func() {
+		for {
+			if data, err := os.ReadFile(path); err == nil {
+				os.Remove(path)
+				got <- string(data)
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}()
+	send(200, key, "q1", answers)
+	if data := <-got; data != `{"answers":{"Push it?":"Push"},"id":"q1"}` {
+		t.Fatalf("answer file = %s", data)
+	}
 }

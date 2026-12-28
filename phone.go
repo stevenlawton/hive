@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -219,6 +220,82 @@ func apiSay(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	fail(504, "Claude did not pick the message up; nothing was sent")
+}
+
+func apiAnswer(w http.ResponseWriter, r *http.Request) {
+	fail := func(code int, message string) {
+		writeJSON(w, code, map[string]string{"error": message})
+	}
+	if !pairedKey(r) {
+		fail(401, "this device is not paired")
+		return
+	}
+	var body struct {
+		Session string            `json:"session"`
+		ID      string            `json:"id"`
+		Answers map[string]string `json:"answers"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body); err != nil {
+		fail(400, "bad request body")
+		return
+	}
+	if !publishedPane(body.Session) {
+		fail(404, "that pane is not open in hive")
+		return
+	}
+	meta, ok := paneClaude(body.Session)
+	if !ok || meta.SessionID == "" {
+		fail(404, "there is no Claude in that pane")
+		return
+	}
+	state, ok := readModState(meta.SessionID, time.Now())
+	if !ok || state.Asking == nil || state.Asking.ID != body.ID {
+		fail(409, "that question has gone")
+		return
+	}
+	answers := map[string]string{}
+	for _, q := range state.Asking.Questions {
+		text := strings.TrimSpace(body.Answers[q.Question])
+		if text == "" || len(text) > sayLimit {
+			fail(400, "every question needs an answer")
+			return
+		}
+		answers[q.Question] = text
+	}
+	path := filepath.Join(modDir(), meta.SessionID+".answer.json")
+	if err := writeAnswer(path, body.ID, answers); err != nil {
+		fail(409, "an answer is already on its way")
+		return
+	}
+	for deadline := time.Now().Add(sayPickup); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+		if _, err := os.Stat(path); os.IsNotExist(err) {
+			_ = clearPing(meta.SessionID)
+			writeJSON(w, 200, map[string]string{"sent": body.Session})
+			return
+		}
+	}
+	if err := os.Remove(path); os.IsNotExist(err) {
+		writeJSON(w, 200, map[string]string{"sent": body.Session})
+		return
+	}
+	fail(504, "Claude did not pick the answer up; nothing was sent")
+}
+
+func writeAnswer(path, id string, answers map[string]string) error {
+	data, err := json.Marshal(map[string]any{"id": id, "answers": answers})
+	if err != nil {
+		return err
+	}
+	file, err := os.CreateTemp(filepath.Dir(path), "answer-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file.Name())
+	_, err = file.Write(data)
+	if closeErr := file.Close(); err != nil || closeErr != nil {
+		return cmp.Or(err, closeErr)
+	}
+	return os.Link(file.Name(), path)
 }
 
 func runPairCmd(args []string) int {

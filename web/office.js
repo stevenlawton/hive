@@ -499,8 +499,7 @@ function paneDetail(p){
   head(a&&a.title||name,stateOf(a),wordFor(a));
   if(!a)return n;
   if(a.ping)n.append(el("div","doing warn","Ping: "+a.ping));
-  if(popupOpen(a))n.append(...a.popup.map(popupDetail));
-  else if(a.waitingFor)n.append(el("div","doing warn","Waiting on: "+a.waitingFor));
+  if(a.waitingFor&&!popupOpen(a))n.append(el("div","doing warn","Waiting on: "+a.waitingFor));
   const said=a.full||(asks(a)?"":a.said);
   if(said)n.append(el("div","said",said.replace(/\*\*|`/g,"")));
   if(!asks(a)&&!popupOpen(a)){
@@ -517,18 +516,7 @@ function paneDetail(p){
   n.append(facts,tools);
   return n;
 }
-const popupOpen=a=>!!(a&&a.popup&&onDialog(a));
-function popupDetail(q){
-  const n=el("div","popup"),list=el("ol");
-  q.choices.forEach(c=>{
-    const item=el("li");
-    item.append(el("b",null,c.label));
-    if(c.description)item.append(el("div","meta",c.description));
-    list.append(item);
-  });
-  n.append(el("p",null,q.question),list);
-  return n;
-}
+const popupOpen=a=>!!(a&&a.popup&&a.asking&&onDialog(a));
 function subDetail(s){
   const n=el("div","card");
   const head=el("div");
@@ -542,7 +530,7 @@ function subDetail(s){
 
 let tabs=[],selected=null,drawn=false,opened=false;
 if(window.HiveApp)document.documentElement.classList.add("has-bar");
-const drafts=new Map(),notes=new Map();
+const drafts=new Map(),notes=new Map(),picks=new Map();
 let saying=null,sending=false;
 const key=()=>localStorage.getItem("hiveKey");
 function renderSay(){
@@ -554,11 +542,12 @@ function renderSay(){
     saying=pane.session;
     $("text").value=drafts.get(saying)||"";
   }
-  const paired=!!key(),dialog=onDialog(agent);
+  const paired=!!key(),dialog=onDialog(agent),popup=popupOpen(agent);
+  renderPopups(popup?agent:null,paired);
   $("code").hidden=paired;
   $("text").hidden=!paired||dialog;
-  $("send").hidden=paired&&dialog;
-  $("send").disabled=sending;
+  $("send").hidden=paired&&dialog&&!popup;
+  $("send").disabled=sending||popup&&paired&&!answersFor(agent);
   $("text").placeholder="Reply to "+(agent.title||pane.label);
   const asking=asks(agent);
   $("ask").hidden=!asking;
@@ -568,8 +557,64 @@ function renderSay(){
     $("yes").hidden=!paired||!yesOrNo(agent.ask);
     $("yes").disabled=sending;
   }
-  put($("send"),paired?"Send":"Pair this device");
-  put($("sayNote"),!paired?notes.get(saying)||"Run hive pair on your computer to get a code.":dialog?popupOpen(agent)?"Pick one in this session at the desk. The phone can't answer a popup.":"Claude is waiting on a dialog. Answer it at the desk.":notes.get(saying)||"");
+  put($("send"),!paired?"Pair this device":popup?"Send answer":"Send");
+  put($("sayNote"),!paired?notes.get(saying)||"Run hive pair on your computer to get a code.":dialog&&!popup?"Claude is waiting on a dialog. Answer it at the desk.":notes.get(saying)||"");
+}
+const pickFor=(id,q)=>{
+  const k=id+"\n"+q.question;
+  if(!picks.has(k))picks.set(k,{labels:new Set(),other:""});
+  return picks.get(k);
+};
+function answersFor(a){
+  const out={};
+  for(const q of a.popup){
+    const p=pickFor(a.asking,q),chosen=q.choices.map(c=>c.label).filter(l=>p.labels.has(l));
+    if(p.other.trim())chosen.push(p.other.trim());
+    if(!chosen.length)return null;
+    out[q.question]=chosen.join(", ");
+  }
+  return out;
+}
+function renderPopups(a,paired){
+  const box=$("popups"),shown=a?a.asking+(paired?" paired":""):"";
+  if(box.dataset.shown===shown)return;
+  box.dataset.shown=shown;
+  box.replaceChildren(...(a?a.popup.map(q=>popupView(a.asking,q,paired)):[]));
+}
+function popupView(id,q,paired){
+  const n=el("div","popup"),p=pickFor(id,q),other=el("input"),buttons=[];
+  const mark=()=>buttons.forEach(([b,label])=>b.setAttribute("aria-pressed",p.labels.has(label)));
+  n.append(el("p",null,q.question));
+  if(q.multi)n.append(el("div","meta","Pick any that apply"));
+  q.choices.forEach(c=>{
+    const b=el("button","choice");
+    b.type="button";
+    b.disabled=!paired;
+    b.append(el("b",null,c.label));
+    if(c.description)b.append(el("span","meta",c.description));
+    b.onclick=()=>{
+      const had=p.labels.has(c.label);
+      if(!q.multi){p.labels.clear();p.other=other.value=""}
+      if(had)p.labels.delete(c.label);else p.labels.add(c.label);
+      mark();
+      renderSay();
+    };
+    buttons.push([b,c.label]);
+    n.append(b);
+  });
+  other.placeholder="Something else";
+  other.setAttribute("aria-label","Something else: "+q.question);
+  other.value=p.other;
+  other.hidden=!paired;
+  other.oninput=()=>{
+    p.other=other.value;
+    if(!q.multi&&p.other)p.labels.clear();
+    mark();
+    renderSay();
+  };
+  n.append(other);
+  mark();
+  return n;
 }
 async function post(path,body,wait=12000){
   const headers={"Content-Type":"application/json"};
@@ -588,7 +633,9 @@ $("yes").onclick=()=>{
 $("say").onsubmit=async e=>{
   e.preventDefault();
   const session=saying,text=$("text").value.trim();
-  if(sending||key()&&!text)return;
+  const to=tabs.flatMap(t=>t.panes).find(p=>p.session===session);
+  const popup=key()&&popupOpen(to?.agent),answers=popup&&answersFor(to.agent);
+  if(sending||key()&&!(popup?answers:text))return;
   sending=true;
   notes.set(session,"Sending…");
   renderSay();
@@ -598,10 +645,12 @@ $("say").onsubmit=async e=>{
       $("code").value="";
       notes.set(session,"Paired.");
     }else{
-      const to=tabs.flatMap(t=>t.panes).find(p=>p.session===session);
-      await post("/api/say",{session,text});
-      drafts.delete(session);
-      if(saying===session)$("text").value="";
+      if(popup)await post("/api/answer",{session,id:to.agent.asking,answers});
+      else{
+        await post("/api/say",{session,text});
+        drafts.delete(session);
+        if(saying===session)$("text").value="";
+      }
       notes.delete(session);
       toast("Sent to "+(to?.agent?.title||to?.label||"Claude"));
       if(selected?.session===session)show(null);

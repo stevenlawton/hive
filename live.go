@@ -51,6 +51,7 @@ type liveAgent struct {
 	Doing      string      `json:"doing,omitempty"`
 	Said       string      `json:"said,omitempty"`
 	Popup      []livePopup `json:"popup,omitempty"`
+	Asking     string      `json:"asking,omitempty"`
 	Ask        string      `json:"ask,omitempty"`
 	About      string      `json:"about,omitempty"`
 	Since      time.Time   `json:"since"`
@@ -217,10 +218,11 @@ func describeClaude(meta claudeSessionMeta, projectDir string, now time.Time) (*
 		return agent, nil
 	}
 	agent.transcript = transcripts[0]
-	var popup []livePopup
-	agent.Doing, agent.Said, popup = modActivity(meta.SessionID, now)
+	agent.Doing, agent.Said = modActivity(meta.SessionID, now)
 	if meta.WaitingFor != "" || meta.Status == "waiting" {
-		agent.Popup = popup
+		if state, ok := readModState(meta.SessionID, now); ok && state.Asking != nil {
+			agent.Asking, agent.Popup = state.Asking.ID, state.Asking.Questions
+		}
 	}
 	if agent.Doing == "" || agent.Said == "" {
 		doing, said, _ := lastActivity(transcripts[0])
