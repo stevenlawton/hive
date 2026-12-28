@@ -500,8 +500,9 @@ function paneDetail(p){
   if(!a)return n;
   if(a.ping)n.append(el("div","doing warn","Ping: "+a.ping));
   if(a.waitingFor)n.append(el("div","doing warn","Waiting on: "+a.waitingFor));
+  const said=a.full||(asks(a)?"":a.said);
+  if(said)n.append(el("div","said",said.replace(/\*\*|`/g,"")));
   if(!asks(a)){
-    if(a.said)n.append(el("div","said",a.said.replace(/\*\*|`/g,"")));
     if(a.doing)n.append(el("div","doing",(a.state==="busy"?"Now: ":"Last: ")+a.doing));
   }
   n.append(...pursuitDetail(a));
@@ -550,7 +551,7 @@ function renderSay(){
   $("ask").hidden=!asking;
   if(asking){
     put($("question"),agent.ask);
-    put($("about"),agent.about||"");
+    put($("about"),agent.full?"":agent.about||"");
     $("yes").hidden=!paired||!yesOrNo(agent.ask);
     $("yes").disabled=sending;
   }

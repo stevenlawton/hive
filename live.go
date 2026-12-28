@@ -59,10 +59,12 @@ type liveAgent struct {
 	SubTokens  int       `json:"subTokens,omitempty"`
 	modelID    string
 	ctxWindow  int
+	transcript string
 	CostUSD    float64   `json:"costUSD,omitempty"`
 	Model      string    `json:"model,omitempty"`
 	Verdict    string    `json:"verdict,omitempty"`
 	Ping       string    `json:"ping,omitempty"`
+	Full       string    `json:"full,omitempty"`
 	Goal       *liveGoal `json:"goal,omitempty"`
 	Loop       *liveLoop `json:"loop,omitempty"`
 }
@@ -86,6 +88,7 @@ const (
 	liveFinishedKeptFor  = 30 * time.Minute
 	liveSaidRunes        = 240
 	liveSaidTail         = 200
+	liveFullRunes        = 8000
 	liveDescriptionRunes = 90
 	liveBoardTasks       = 12
 )
@@ -148,6 +151,9 @@ func apiLive(w http.ResponseWriter, r *http.Request) {
 			if p, ok := activePing(meta, now); ok {
 				pane.Agent.Ping = p.Text
 			}
+			if pane.Agent.needsYou() {
+				pane.Agent.Full = wholeMessage(pane.Agent.transcript)
+			}
 			if s, ok := snapshots[pane.Session]; ok && s.SessionID == meta.SessionID {
 				pane.Agent.CtxPct, pane.Agent.CostUSD = s.CtxPct, s.CostUSD
 				pane.Agent.ctxWindow = s.CtxWindow
@@ -209,6 +215,7 @@ func describeClaude(meta claudeSessionMeta, projectDir string, now time.Time) (*
 	if len(transcripts) == 0 {
 		return agent, nil
 	}
+	agent.transcript = transcripts[0]
 	agent.Doing, agent.Said = modActivity(meta.SessionID, now)
 	if agent.Doing == "" || agent.Said == "" {
 		doing, said, _ := lastActivity(transcripts[0])
@@ -333,21 +340,7 @@ func currentSubagents(dir string, claudeStarted, now time.Time) []liveSubagent {
 }
 
 func lastActivity(path string) (doing, said string, interrupted bool) {
-	f, err := os.Open(path)
-	if err != nil {
-		return "", "", false
-	}
-	defer f.Close()
-	info, err := f.Stat()
-	if err != nil {
-		return "", "", false
-	}
-	if info.Size() > liveTailBytes {
-		if _, err := f.Seek(-liveTailBytes, io.SeekEnd); err != nil {
-			return "", "", false
-		}
-	}
-	data, err := io.ReadAll(f)
+	data, err := transcriptTail(path)
 	if err != nil {
 		return "", "", false
 	}
@@ -413,4 +406,58 @@ func clip(s string, limit int) string {
 		return string(runes)
 	}
 	return string(runes[:limit]) + "…"
+}
+
+func transcriptTail(path string) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if info.Size() > liveTailBytes {
+		if _, err := f.Seek(-liveTailBytes, io.SeekEnd); err != nil {
+			return nil, err
+		}
+	}
+	return io.ReadAll(f)
+}
+
+func (a *liveAgent) needsYou() bool {
+	return a.WaitingFor != "" || a.State == "waiting" || a.Ping != "" || a.Ask != ""
+}
+
+func wholeMessage(path string) string {
+	data, err := transcriptTail(path)
+	if err != nil {
+		return ""
+	}
+	lines := bytes.Split(data, []byte("\n"))
+	for i := len(lines) - 1; i >= 0; i-- {
+		var entry struct {
+			Type    string `json:"type"`
+			Message struct {
+				Content []struct {
+					Type string `json:"type"`
+					Text string `json:"text"`
+				} `json:"content"`
+			} `json:"message"`
+		}
+		if json.Unmarshal(lines[i], &entry) != nil || entry.Type != "assistant" {
+			continue
+		}
+		for j := len(entry.Message.Content) - 1; j >= 0; j-- {
+			block := entry.Message.Content[j]
+			if text := strings.TrimSpace(block.Text); block.Type == "text" && text != "" {
+				if runes := []rune(text); len(runes) > liveFullRunes {
+					return "…" + string(runes[len(runes)-liveFullRunes:])
+				}
+				return text
+			}
+		}
+	}
+	return ""
 }

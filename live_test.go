@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http/httptest"
 	"os"
@@ -104,5 +105,22 @@ func TestBoardForPutsClaimedTasksFirstAndLeavesOutClosedOnes(t *testing.T) {
 	}
 	if boardFor([]Todo{{Subject: "finished", Done: true}}) != nil {
 		t.Error("a repo with nothing open should have no board")
+	}
+}
+
+func TestWholeMessageKeepsEveryLine(t *testing.T) {
+	long := strings.Repeat("word ", 200)
+	text := "First question?\n\n- one\n- two\n\n" + long + "Last question?"
+	line, err := json.Marshal(map[string]any{"type": "assistant", "message": map[string]any{"content": []map[string]string{{"type": "text", "text": text}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tool := `{"type":"assistant","message":{"content":[{"type":"tool_use","name":"AskUserQuestion"}]}}`
+	path := filepath.Join(t.TempDir(), "t.jsonl")
+	if err := os.WriteFile(path, append(append(line, '\n'), tool...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := wholeMessage(path); got != text {
+		t.Fatalf("got %q", got)
 	}
 }

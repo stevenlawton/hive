@@ -206,7 +206,7 @@ h1::before{animation:turn 7s ease-in-out infinite}
 .badge.idle,.badge.none,.badge.other{color:var(--idle)}
 .title{font-weight:600;margin-top:8px}
 .doing{font-size:13.5px;margin-top:8px}
-.said{font-size:15px;margin-top:2px}
+.said{font-size:15px;margin-top:2px;white-space:pre-wrap;overflow-wrap:anywhere}
 .meta{font-size:12.5px;color:var(--muted);margin-top:5px}
 .warn{color:var(--wait)}
 .card{margin-top:12px;border-left:3px solid var(--line);padding-left:10px;font-size:14px}
