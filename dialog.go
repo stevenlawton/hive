@@ -11,13 +11,15 @@ const (
 	screenDialogPrefix = "screen-"
 	dialogFooterLines  = 4
 	dialogMaxLines     = 60
+	dialogMaxKey       = 9
+	dialogShownLines   = 30
 )
 
 var (
 	dialogFooter = regexp.MustCompile(`(?i)esc to (cancel|reject)`)
 	dialogOption = regexp.MustCompile(`^\s*(?:│\s*)?(❯\s*)?(\d{1,2})\.\s+(\S.*)$`)
 	dialogTyped  = regexp.MustCompile(`(?i)^(type something|chat about this)`)
-	dialogLasts  = regexp.MustCompile(`(?i)\balways\b|\bauto mode\b|don.t ask again|allow all`)
+	dialogOnce   = regexp.MustCompile(`^(Yes$|No\b)`)
 	dialogHeader = regexp.MustCompile(`^Ask · `)
 )
 
@@ -116,12 +118,16 @@ func parseDialog(screen string) (screenDialog, bool) {
 	slices.Reverse(choices)
 	slices.Reverse(numbers)
 
+	permission := choices[0].Label == "Yes" && strings.Contains(strings.Join(question, " "), "Do you want to")
 	d := screenDialog{popup: livePopup{Question: strings.Join(question, "\n")}, keys: map[string]string{}}
 	whole := []string{d.popup.Question}
 	for i, c := range choices {
 		whole = append(whole, numbers[i], c.Label, c.Description)
-		lasting := dialogLasts.MatchString(c.Label + " " + c.Description)
-		if dialogTyped.MatchString(c.Label) || lasting {
+		if dialogTyped.MatchString(c.Label) {
+			continue
+		}
+		if n, _ := strconv.Atoi(numbers[i]); n > dialogMaxKey || permission && !dialogOnce.MatchString(c.Label) {
+			d.popup.More = true
 			continue
 		}
 		d.popup.Choices = append(d.popup.Choices, c)
@@ -132,6 +138,11 @@ func parseDialog(screen string) (screenDialog, bool) {
 	}
 	d.id = screenDialogPrefix + secretHash(strings.Join(whole, "\x00"))[:16]
 	return d, true
+}
+
+func screenTail(screen string) string {
+	lines := strings.Split(strings.TrimRight(screen, " \n"), "\n")
+	return strings.Join(lines[max(0, len(lines)-dialogShownLines):], "\n")
 }
 
 func readDialog(session string) (screenDialog, bool) {

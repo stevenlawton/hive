@@ -52,6 +52,7 @@ type liveAgent struct {
 	Said       string      `json:"said,omitempty"`
 	Popup      []livePopup `json:"popup,omitempty"`
 	Asking     string      `json:"asking,omitempty"`
+	Screen     string      `json:"screen,omitempty"`
 	Ask        string      `json:"ask,omitempty"`
 	About      string      `json:"about,omitempty"`
 	Since      time.Time   `json:"since"`
@@ -156,8 +157,12 @@ func apiLive(w http.ResponseWriter, r *http.Request) {
 				pane.Agent.Ping = p.Text
 			}
 			if paired && pane.Agent.Asking == "" && (meta.WaitingFor != "" || meta.Status == "waiting") {
-				if d, ok := readDialog(pane.Session); ok {
-					pane.Agent.Asking, pane.Agent.Popup = d.id, []livePopup{d.popup}
+				if screen, err := paneScreen(pane.Session); err == nil {
+					if d, ok := parseDialog(screen); ok {
+						pane.Agent.Asking, pane.Agent.Popup = d.id, []livePopup{d.popup}
+					} else {
+						pane.Agent.Screen = screenTail(screen)
+					}
 				}
 			}
 			if pane.Agent.needsYou() {

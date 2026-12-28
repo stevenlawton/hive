@@ -276,15 +276,28 @@ async function taskOp(id,body){
 
 async function load(){
   try{DATA=await api("/api/backlog")}catch(e){
-    document.getElementById("gatelist").innerHTML='<div class="empty">Could not load the backlog: '+esc(e.message)+'. Pull back and open it again.</div>';return false}
+    document.getElementById("gatelist").innerHTML='<div class="empty">Could not load the backlog: '+esc(e.message)+'. Tap the reload button to try again.</div>';return false}
   draw();return true}
-const linkedPlan=()=>{const m=location.hash.match(/^#plan=([^/]+)\/(.+)$/);return m&&{repo:decodeURIComponent(m[1]),id:decodeURIComponent(m[2])}};
+const linkedGate=()=>{const m=location.hash.match(/^#(plan|build)=([^/]+)\/(.+)$/);return m&&{kind:m[1],repo:decodeURIComponent(m[2]),id:decodeURIComponent(m[3])}};
 function whatYouGet(text){
   const lines=text.split("\n"),at=lines.findIndex(l=>/^##\s+What you.ll get\s*$/i.test(l));
+  if(at<0)return null;
   const rest=lines.slice(at+1),end=rest.findIndex(l=>/^##\s/.test(l));
-  const section=rest.slice(0,end<0?rest.length:end);
-  if(at>=0)return section.filter(l=>/^\s*[-*]\s/.test(l)).map(l=>l.replace(/^\s*[-*]\s+/,""));
-  return lines.filter(l=>/^##\s/.test(l)).map(l=>l.replace(/^##\s+/,""))}
+  return rest.slice(0,end<0?rest.length:end).filter(l=>/^\s*[-*]\s/.test(l)).map(l=>l.replace(/^\s*[-*]\s+/,""))}
+function readable(text){
+  const out=[];let para=[],code=null;
+  const plain=t=>esc(t.replace(/\*\*|`/g,""));
+  const flush=()=>{if(para.length)out.push("<p>"+plain(para.join(" "))+"</p>");para=[]};
+  for(const l of text.split("\n").slice(1)){
+    if(/^```/.test(l)){flush();if(code){out.push("<pre>"+esc(code.join("\n"))+"</pre>");code=null}else code=[];continue}
+    if(code){code.push(l);continue}
+    const h=l.match(/^#{2,}\s+(.*)$/);
+    if(h){flush();out.push("<h4>"+plain(h[1])+"</h4>")}
+    else if(!l.trim())flush();
+    else{if(/^\s*([-*]|\d+\.)\s|^\*\*|^\|/.test(l))flush();para.push(l.trim())}
+  }
+  flush();
+  return out.join("")}
 async function openCard(repo,id){
   const card=document.getElementById("card"),body=document.getElementById("cardBody");
   card.hidden=false;
@@ -293,10 +306,9 @@ async function openCard(repo,id){
   try{p=await api(`/api/plan/${encodeURIComponent(repo)}/${encodeURIComponent(id)}`)}
   catch(e){body.innerHTML='<p class="empty">Could not load the plan: '+esc(e.message)+'</p>';return}
   const title=(p.text.match(/^#\s+(.*)$/m)||[])[1]||id,points=whatYouGet(p.text);
-  const summarised=/^##\s+What you.ll get\s*$/im.test(p.text);
   body.innerHTML=`<div class="why">${esc(repo)}</div><h2>${esc(title)}</h2>
-    <h3>${summarised?"What you’ll get":"This plan has no short summary. It covers"}</h3>
-    ${points.map(t=>`<div class="point">${esc(t.replace(/\*\*|`/g,""))}</div>`).join("")}
+    ${points?"<h3>What you’ll get</h3>"+points.map(t=>`<div class="point">${esc(t.replace(/\*\*|`/g,""))}</div>`).join("")
+      :'<p class="empty">This plan has no short summary, so here it is in full.</p><div class="plan">'+readable(p.text)+"</div>"}
     <button class="primary" id="cardApprove">Approve</button>
     <textarea id="cardNote" placeholder="Or say what to change"></textarea>
     <button id="cardBack">Send back</button>
@@ -389,8 +401,9 @@ document.addEventListener("keydown",e=>{
   if((e.key==="Enter"||e.key===" ")&&e.target.classList&&e.target.classList.contains("num")){
     e.preventDefault();e.target.click()}});
 document.getElementById("q").addEventListener("input",e=>{q=e.target.value.toLowerCase();renderRepos()});
-const linked=linkedPlan();
-if(linked){history.replaceState(null,"",location.pathname);openCard(linked.repo,linked.id)}
+const linked=linkedGate();
+if(linked)history.replaceState(null,"",location.pathname);
+if(linked?.kind==="plan")openCard(linked.repo,linked.id);
 document.getElementById("cardClose").onclick=()=>{location.href="/tabs.html"};
-load();
+load().then(ok=>{if(ok&&linked?.kind==="build")openReader(linked.id)});
 addEventListener("popstate",()=>{if(openPlan&&!history.state?.reader)closeReader()});

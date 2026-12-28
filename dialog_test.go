@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -65,11 +66,25 @@ func TestParseDialogLeavesLastingPermissionsAtTheDesk(t *testing.T) {
 	for _, c := range d.popup.Choices {
 		labels = append(labels, c.Label)
 	}
-	if strings.Join(labels, "|") != "Yes|No" || d.keys["No"] != "4" {
+	if strings.Join(labels, "|") != "Yes|No" || d.keys["No"] != "4" || !d.popup.More {
 		t.Errorf("labels %v keys %v", labels, d.keys)
 	}
 	if !strings.Contains(d.popup.Question, "touch probe-file.txt") {
 		t.Errorf("command missing from %q", d.popup.Question)
+	}
+}
+
+func TestParseDialogKeepsOrdinaryChoicesAndSingleKeys(t *testing.T) {
+	screen := "────\n When should it run?\n ❯ 1. Always\n"
+	for i := 2; i <= 10; i++ {
+		screen += fmt.Sprintf("   %d. Option %d\n", i, i)
+	}
+	d, ok := parseDialog(screen + " enter to select · esc to cancel\n")
+	if !ok || d.keys["Always"] != "1" {
+		t.Fatalf("an ordinary choice was dropped: %v %v", ok, d.keys)
+	}
+	if _, offered := d.keys["Option 10"]; offered || !d.popup.More {
+		t.Errorf("keys %v more %v", d.keys, d.popup.More)
 	}
 }
 

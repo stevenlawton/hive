@@ -32,6 +32,7 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 const ago = seconds => new Date(Date.now() - seconds * 1000).toISOString()
 const agent = (title, state) => ({ title, state, since: ago(90), doing: 'Bash: run the tests', ctxPct: 30, ctxTokens: 120000, tokens: 2000000 })
 const subagent = (id, running) => ({ id, type: 'general-purpose', description: 'Example subagent ' + id, running, doing: 'Read: a file', lastActive: ago(5), ctxPct: 40, ctxTokens: 80000, tokens: 1000000 })
+let summary = true
 const api = {
   '/api/live': () => ({
     asleep: [],
@@ -55,7 +56,7 @@ const api = {
   }),
   '/api/gates': () => ({ gates: [{ repo: 'example', id: 'abc', subject: 'An example plan', kind: 'plan to review' }] }),
   '/api/backlog': () => [],
-  '/api/plan/example/abc': () => ({ path: 'docs/plans/abc.md', lines: 6, hash: 'example', text: '# An example plan with a long enough title to wrap\n\n## What you\'ll get\n- The first thing you will notice\n- The second thing\n\n## How\n- Details\n' }),
+  '/api/plan/example/abc': () => ({ path: 'docs/plans/abc.md', lines: 6, hash: 'example', text: '# An example plan with a long enough title to wrap\n\n' + (summary ? '## What you\'ll get\n' : '## Current behaviour\n\nThe **example** thing is at `example/path` and it\nwraps over two lines.\n\n```js\nconst example = 1\n```\n\n## Notes\n') + '- The first thing you will notice\n- The second thing\n\n## How\n- Details\n' }),
   '/api/host': () => ({ name: 'example', cpu: 62, core: [4, 12, 35, 48, 61, 73, 88, 92, 99, 100, 7, 22, 41, 55, 66, 79, 83, 95, 30, 18], load: 14.2, cores: 20, ram: { used: 39e9, total: 82e9 }, gpu: { used: 3e8, total: 5.4e9 }, disk: { used: 34e10, total: 38e10 } }),
   '/api/host/detail': () => ({ docker: [{ Type: 'Images', Size: '14GB', Reclaimable: '3GB' }], stopped: ['example-container'], goCache: 13 * 2 ** 30, processes: [{ name: 'example', bytes: 2 ** 30 }] }),
   '/api/clean': () => ({ running: false, failed: false })
@@ -141,6 +142,12 @@ const api = {
     await page.locator('#cardApprove').click()
     if (!(await page.locator('#cardApprove').textContent()).startsWith('Tap again')) problems.push('approve does not ask for a second tap')
     await page.screenshot({ path: shot.replace('.png', '-plan.png') })
+    summary = false
+    await page.goto('about:blank')
+    await page.goto('http://office.test/#plan=example/abc')
+    await page.waitForTimeout(1500)
+    if (!await page.locator('#cardBody .plan h4').count()) problems.push('a plan with no summary is not shown in full')
+    await page.screenshot({ path: shot.replace('.png', '-fullplan.png') })
   } catch (e) {
     problems.push(e.message.split('\n')[0])
   }

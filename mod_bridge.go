@@ -50,6 +50,7 @@ type livePopup struct {
 	Question string       `json:"question"`
 	Multi    bool         `json:"multi,omitempty"`
 	Choices  []liveChoice `json:"choices"`
+	More     bool         `json:"more,omitempty"`
 }
 
 type modAsking struct {
