@@ -413,7 +413,7 @@ func startSaved(cfg *Config, s SavedSession, running func(string) (bool, error))
 	}
 	switch s.Kind {
 	case kindRemote:
-		return TmuxNewSessionWithCmd(s.Name, s.Cwd, claudeCommand("remote-control"))
+		return TmuxNewSessionWithCmd(s.Name, s.Cwd, remoteCommand(s.Cwd))
 	case kindCommand:
 		return TmuxNewSessionWithCmd(s.Name, s.Cwd, s.Command)
 	}

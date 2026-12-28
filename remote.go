@@ -144,7 +144,7 @@ func toggleRemote(cfg *Config, cfgPath, dirName string, on bool) (string, error)
 		return "", err
 	}
 	if !TmuxHasSession(name) {
-		if err := TmuxNewSessionWithCmd(name, repos[i].Path, claudeCommand("remote-control")); err != nil {
+		if err := TmuxNewSessionWithCmd(name, repos[i].Path, remoteCommand(repos[i].Path)); err != nil {
 			return "", err
 		}
 	}

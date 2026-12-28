@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -76,6 +78,20 @@ func TestMapTmuxSessionsToItemsPrefersHivePrefix(t *testing.T) {
 	}
 	if items[0].status != statusClaude {
 		t.Errorf("expected statusClaude, got %d", items[0].status)
+	}
+}
+
+func TestRemoteCommandNeverLeavesTheSpawnModeToBeAsked(t *testing.T) {
+	plain, repo := t.TempDir(), t.TempDir()
+	if err := os.Mkdir(filepath.Join(repo, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", t.TempDir())
+	if got := remoteCommand(repo); !strings.HasSuffix(got, " --spawn=worktree") {
+		t.Errorf("git repo: %q", got)
+	}
+	if got := remoteCommand(plain); !strings.HasSuffix(got, " --spawn=same-dir") {
+		t.Errorf("plain folder: %q", got)
 	}
 }
 

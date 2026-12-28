@@ -52,6 +52,7 @@ type liveAgent struct {
 	Said       string      `json:"said,omitempty"`
 	Popup      []livePopup `json:"popup,omitempty"`
 	Asking     string      `json:"asking,omitempty"`
+	Screen     string      `json:"screen,omitempty"`
 	Ask        string      `json:"ask,omitempty"`
 	About      string      `json:"about,omitempty"`
 	Since      time.Time   `json:"since"`
@@ -134,6 +135,7 @@ func apiLive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := time.Now()
+	paired := pairedKey(r)
 	snapshots := readSessionSnapshots(cfg.Telemetry, now)
 	pids := panePIDs()
 	titles := TmuxPaneTitles()
@@ -153,6 +155,15 @@ func apiLive(w http.ResponseWriter, r *http.Request) {
 			pane.Agent.Title = cmp.Or(titles[pane.Session], pane.Agent.Title)
 			if p, ok := activePing(meta, now); ok {
 				pane.Agent.Ping = p.Text
+			}
+			if paired && pane.Agent.Asking == "" && (meta.WaitingFor != "" || meta.Status == "waiting") {
+				if screen, err := paneScreen(pane.Session); err == nil {
+					if d, ok := parseDialog(screen); ok {
+						pane.Agent.Asking, pane.Agent.Popup = d.id, []livePopup{d.popup}
+					} else {
+						pane.Agent.Screen = screenTail(screen)
+					}
+				}
 			}
 			if pane.Agent.needsYou() {
 				pane.Agent.Full = wholeMessage(pane.Agent.transcript, pane.Agent.modSaid)
