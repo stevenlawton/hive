@@ -121,7 +121,7 @@ func (m *model) saveEditPanel() {
 		if item.repo.Remote {
 			rcName := TmuxSessionName(item.repo.DirName, true)
 			if !TmuxHasSession(rcName) {
-				TmuxNewSessionWithCmd(rcName, item.repo.Path, claudeCommand("remote-control"))
+				TmuxNewSessionWithCmd(rcName, item.repo.Path, remoteCommand(item.repo.Path))
 				if item.status == statusNone {
 					item.status = statusRemote
 				}
