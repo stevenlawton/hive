@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -45,6 +46,14 @@ func claudeCommand(args string) string {
 		b.WriteString(" --advisor opus --model sonnet --remote-control")
 	}
 	return b.String()
+}
+
+func remoteCommand(dir string) string {
+	spawn := "same-dir"
+	if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
+		spawn = "worktree"
+	}
+	return claudeCommand("remote-control") + " --spawn=" + spawn
 }
 
 const rcSettingsJSON = `{"model":"sonnet","advisorModel":"opus"}` + "\n"
@@ -367,7 +376,7 @@ func (m *model) toggleRemote() tea.Cmd {
 		// Remote is already running
 	} else {
 		// Start remote session
-		if err := TmuxNewSessionWithCmd(rcName, repo.Path, claudeCommand("remote-control")); err != nil {
+		if err := TmuxNewSessionWithCmd(rcName, repo.Path, remoteCommand(repo.Path)); err != nil {
 			m.err = err
 			return nil
 		}
@@ -391,7 +400,7 @@ func (m *model) startConfiguredRemotes() {
 		if TmuxHasSession(rcName) || openSleepStore().sleepingRemote(item.repo.DirName) {
 			continue
 		}
-		if err := TmuxNewSessionWithCmd(rcName, item.repo.Path, claudeCommand("remote-control")); err != nil {
+		if err := TmuxNewSessionWithCmd(rcName, item.repo.Path, remoteCommand(item.repo.Path)); err != nil {
 			continue
 		}
 		if item.status == statusNone {
@@ -422,7 +431,7 @@ func (m *model) toggleRemoteFlag() {
 	if item.repo.Remote {
 		rcName := TmuxSessionName(item.repo.DirName, true)
 		if !TmuxHasSession(rcName) {
-			TmuxNewSessionWithCmd(rcName, item.repo.Path, claudeCommand("remote-control"))
+			TmuxNewSessionWithCmd(rcName, item.repo.Path, remoteCommand(item.repo.Path))
 			if item.status == statusNone {
 				item.status = statusRemote
 			}
