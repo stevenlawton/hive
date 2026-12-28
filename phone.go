@@ -248,6 +248,19 @@ func apiAnswer(w http.ResponseWriter, r *http.Request) {
 		fail(404, "there is no Claude in that pane")
 		return
 	}
+	if strings.HasPrefix(body.ID, screenDialogPrefix) {
+		if meta.WaitingFor == "" && meta.Status != "waiting" {
+			fail(409, "that question has gone")
+			return
+		}
+		if code, message := answerOnScreen(body.Session, body.ID, body.Answers); code != 200 {
+			fail(code, message)
+			return
+		}
+		_ = clearPing(meta.SessionID)
+		writeJSON(w, 200, map[string]string{"sent": body.Session})
+		return
+	}
 	state, ok := readModState(meta.SessionID, time.Now())
 	if !ok || state.Asking == nil || state.Asking.ID != body.ID {
 		fail(409, "that question has gone")
@@ -279,6 +292,30 @@ func apiAnswer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	fail(504, "Claude did not pick the answer up; nothing was sent")
+}
+
+var screenAnswerMu sync.Mutex
+
+func answerOnScreen(session, id string, answers map[string]string) (int, string) {
+	screenAnswerMu.Lock()
+	defer screenAnswerMu.Unlock()
+	d, ok := readDialog(session)
+	if !ok || d.id != id {
+		return 409, "that question has gone"
+	}
+	key, ok := d.keys[answers[d.popup.Question]]
+	if !ok {
+		return 400, "pick one of the choices"
+	}
+	if err := pressKey(session, key); err != nil {
+		return 500, "could not reach that terminal"
+	}
+	for deadline := time.Now().Add(sayPickup); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+		if now, ok := readDialog(session); !ok || now.id != id {
+			return 200, ""
+		}
+	}
+	return 504, "Claude did not take the answer; check it at the desk"
 }
 
 func writeAnswer(path, id string, answers map[string]string) error {

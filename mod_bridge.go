@@ -41,13 +41,15 @@ type modContext struct {
 	Percent *float64 `json:"percent"`
 }
 
+type liveChoice struct {
+	Label       string `json:"label"`
+	Description string `json:"description,omitempty"`
+}
+
 type livePopup struct {
-	Question string `json:"question"`
-	Multi    bool   `json:"multi,omitempty"`
-	Choices  []struct {
-		Label       string `json:"label"`
-		Description string `json:"description,omitempty"`
-	} `json:"choices"`
+	Question string       `json:"question"`
+	Multi    bool         `json:"multi,omitempty"`
+	Choices  []liveChoice `json:"choices"`
 }
 
 type modAsking struct {

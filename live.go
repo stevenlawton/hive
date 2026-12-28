@@ -134,6 +134,7 @@ func apiLive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := time.Now()
+	paired := pairedKey(r)
 	snapshots := readSessionSnapshots(cfg.Telemetry, now)
 	pids := panePIDs()
 	titles := TmuxPaneTitles()
@@ -153,6 +154,11 @@ func apiLive(w http.ResponseWriter, r *http.Request) {
 			pane.Agent.Title = cmp.Or(titles[pane.Session], pane.Agent.Title)
 			if p, ok := activePing(meta, now); ok {
 				pane.Agent.Ping = p.Text
+			}
+			if paired && pane.Agent.Asking == "" && (meta.WaitingFor != "" || meta.Status == "waiting") {
+				if d, ok := readDialog(pane.Session); ok {
+					pane.Agent.Asking, pane.Agent.Popup = d.id, []livePopup{d.popup}
+				}
 			}
 			if pane.Agent.needsYou() {
 				pane.Agent.Full = wholeMessage(pane.Agent.transcript, pane.Agent.modSaid)

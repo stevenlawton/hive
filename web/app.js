@@ -275,8 +275,57 @@ async function taskOp(id,body){
     await load()}catch(e){alert("Not saved: "+e.message)}}
 
 async function load(){
-  try{DATA=await api("/api/backlog")}catch(e){return}
-  draw()}
+  try{DATA=await api("/api/backlog")}catch(e){
+    document.getElementById("gatelist").innerHTML='<div class="empty">Could not load the backlog: '+esc(e.message)+'. Pull back and open it again.</div>';return false}
+  draw();return true}
+const linkedPlan=()=>{const m=location.hash.match(/^#plan=([^/]+)\/(.+)$/);return m&&{repo:decodeURIComponent(m[1]),id:decodeURIComponent(m[2])}};
+function whatYouGet(text){
+  const lines=text.split("\n"),at=lines.findIndex(l=>/^##\s+What you.ll get\s*$/i.test(l));
+  const rest=lines.slice(at+1),end=rest.findIndex(l=>/^##\s/.test(l));
+  const section=rest.slice(0,end<0?rest.length:end);
+  if(at>=0)return section.filter(l=>/^\s*[-*]\s/.test(l)).map(l=>l.replace(/^\s*[-*]\s+/,""));
+  return lines.filter(l=>/^##\s/.test(l)).map(l=>l.replace(/^##\s+/,""))}
+async function openCard(repo,id){
+  const card=document.getElementById("card"),body=document.getElementById("cardBody");
+  card.hidden=false;
+  body.innerHTML='<p class="empty">Loading the plan…</p>';
+  let p;
+  try{p=await api(`/api/plan/${encodeURIComponent(repo)}/${encodeURIComponent(id)}`)}
+  catch(e){body.innerHTML='<p class="empty">Could not load the plan: '+esc(e.message)+'</p>';return}
+  const title=(p.text.match(/^#\s+(.*)$/m)||[])[1]||id,points=whatYouGet(p.text);
+  const summarised=/^##\s+What you.ll get\s*$/im.test(p.text);
+  body.innerHTML=`<div class="why">${esc(repo)}</div><h2>${esc(title)}</h2>
+    <h3>${summarised?"What you’ll get":"This plan has no short summary. It covers"}</h3>
+    ${points.map(t=>`<div class="point">${esc(t.replace(/\*\*|`/g,""))}</div>`).join("")}
+    <button class="primary" id="cardApprove">Approve</button>
+    <textarea id="cardNote" placeholder="Or say what to change"></textarea>
+    <button id="cardBack">Send back</button>
+    <button class="link" id="cardFull">Read the full plan</button>
+    <p class="empty" id="cardSaid" role="status" hidden></p>`;
+  const say=t=>{const n=document.getElementById("cardSaid");n.hidden=false;n.textContent=t};
+  const send=async(verdict,comments)=>{
+    const buttons=body.querySelectorAll("#cardApprove,#cardBack");
+    buttons.forEach(b=>b.disabled=true);
+    say("Sending…");
+    try{
+      await api(`/api/review/${encodeURIComponent(repo)}/${encodeURIComponent(id)}`,{method:"POST",
+        headers:{"Content-Type":"application/json"},body:JSON.stringify({verdict,kind:"plan",hash:p.hash,comments})});
+      say(verdict==="approve"?"Approved.":"Sent back with your note.");
+    }catch(e){
+      buttons.forEach(b=>b.disabled=false);
+      say(e.status===409?"The plan changed while you were reading. Open it again.":"Not saved: "+e.message)}};
+  const approve=document.getElementById("cardApprove");
+  approve.onclick=()=>{
+    if(approve.dataset.armed){send("approve",[]);return}
+    approve.dataset.armed="1";approve.textContent="Tap again to approve"};
+  document.getElementById("cardBack").onclick=()=>{
+    const text=document.getElementById("cardNote").value.trim();
+    if(!text){say("Write what to change first.");return}
+    send("changes",[{line:1,text}])};
+  document.getElementById("cardFull").onclick=async()=>{
+    say("Loading the full plan…");
+    if(!DATA.length&&!await load()){say("Could not load the backlog.");return}
+    card.hidden=true;openReader(id)}}
 
 function renderOutbox(){
   const el=document.getElementById("outbox");
@@ -340,5 +389,8 @@ document.addEventListener("keydown",e=>{
   if((e.key==="Enter"||e.key===" ")&&e.target.classList&&e.target.classList.contains("num")){
     e.preventDefault();e.target.click()}});
 document.getElementById("q").addEventListener("input",e=>{q=e.target.value.toLowerCase();renderRepos()});
+const linked=linkedPlan();
+if(linked){history.replaceState(null,"",location.pathname);openCard(linked.repo,linked.id)}
+document.getElementById("cardClose").onclick=()=>{location.href="/tabs.html"};
 load();
 addEventListener("popstate",()=>{if(openPlan&&!history.state?.reader)closeReader()});

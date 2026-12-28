@@ -605,7 +605,7 @@ function popupView(id,q,paired){
   other.placeholder="Something else";
   other.setAttribute("aria-label","Something else: "+q.question);
   other.value=p.other;
-  other.hidden=!paired;
+  other.hidden=!paired||id.startsWith("screen-");
   other.oninput=()=>{
     p.other=other.value;
     if(!q.multi&&p.other)p.labels.clear();
@@ -958,7 +958,7 @@ function waitingOnYou(){
   return [
     ...panes.filter(x=>stateOf(x.p.agent)==="waiting").map(x=>row(x,x.p.agent.ping||x.p.agent.waitingFor||"needs you",true)),
     ...panes.filter(x=>asks(x.p.agent)).map(x=>({...row(x,x.p.agent.ask),asking:true})),
-    ...gates.map(g=>({key:"gate "+g.repo+" "+g.id,name:g.repo+" · "+g.subject,why:g.kind,act:()=>{location.href="/"}})),
+    ...gates.map(g=>({key:"gate "+g.repo+" "+g.id,name:g.repo+" · "+g.subject,why:g.kind,act:()=>{location.href="/#plan="+encodeURIComponent(g.repo)+"/"+encodeURIComponent(g.id)}})),
   ];
 }
 function renderNeeds(){
@@ -1018,7 +1018,7 @@ let last=0,timer;
 async function tick(){
   clearTimeout(timer);
   try{
-    const r=await fetch("/api/live",{cache:"no-store",signal:AbortSignal.timeout(8000)});
+    const r=await fetch("/api/live",{cache:"no-store",headers:key()?{Authorization:"Bearer "+key()}:{},signal:AbortSignal.timeout(8000)});
     const data=await r.json();
     if(!r.ok)throw new Error(data.error||r.statusText);
     render(data);
