@@ -1,6 +1,6 @@
 ---
 name: verify-hive
-description: Drive the real hive TUI in a disposable HOME and a private tmux server, with real Claude panes, to prove a change works. Use after changing keys, chords, popups, the manager list, panes, sessions, the todo drawer or the office web pages.
+description: Prove a hive change works on the real thing. Use before calling any change to the terminal app, the web pages (web/) or the Android app (app/) done, including keys, chords, popups, the manager list, panes, sessions, the todo drawer and the office.
 ---
 
 # Verify hive
@@ -15,6 +15,16 @@ For `web/` changes and the APIs behind them, no `hv` run is needed:
 
 1. `node scripts/officecheck.cjs <scratchpad>/office.png` draws the office from sample data. Add a mock there for each new API, and look at the picture.
 2. After the change is live, screenshot the running page at phone (412px) and desktop (1280px) widths. Wait for the status line to read "Updated", not a fixed delay: on a loaded machine it shows "Loading…" for many seconds.
+3. Screenshot both light and dark (`colorScheme` in playwright).
+4. For anything tapped, drive the taps in playwright against sample data and check what follows: what opens, what closes, and what stays up when the action fails. A picture does not show this.
+
+## Android app
+
+For `app/` changes:
+
+1. `flutter test` in `app/`.
+2. Build the APK with the command in [app/README.md](../../../app/README.md) and send it to Steve with `SendUserFile`.
+3. Say it is untried on the phone until Steve has used it.
 
 ## Launch
 
