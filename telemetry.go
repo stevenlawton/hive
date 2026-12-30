@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -76,6 +77,7 @@ type SessionSnapshot struct {
 	CtxTokens      int     `json:"ctx_tokens"`
 	CtxWindow      int     `json:"ctx_window,omitempty"`
 	OpenedAtTokens int     `json:"opened_at_tokens"`
+	LastTokens     int     `json:"last_tokens,omitempty"`
 	Growth         float64 `json:"growth,omitempty"`
 	CostUSD        float64 `json:"cost_usd"`
 	CostBaseUSD    float64 `json:"cost_base_usd,omitempty"`
@@ -413,7 +415,12 @@ func updateSnapshot(prev SessionSnapshot, p statuslinePayload, tmuxSession strin
 	}
 
 	s.CostBaseUSD = prev.CostBaseUSD
-	if compacted(prev.CtxTokens, s.CtxTokens) {
+	last := cmp.Or(prev.LastTokens, prev.CtxTokens)
+	s.LastTokens = cmp.Or(s.CtxTokens, last)
+	if prev.SessionID == "" && s.CtxTokens == 0 {
+		s.CostBaseUSD = s.CostUSD
+	}
+	if compacted(last, s.CtxTokens) || compacted(prev.OpenedAtTokens, s.CtxTokens) {
 		s.CostBaseUSD = prev.CostUSD
 		s.OpenedAtTokens = s.CtxTokens
 	} else if prev.OpenedAtTokens > 0 {

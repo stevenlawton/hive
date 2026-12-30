@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -1196,5 +1197,56 @@ func TestCompactionRebasesCostAndGrowth(t *testing.T) {
 	later := updateSnapshot(got, p, "hive-x", now)
 	if later.CostBaseUSD != 159 {
 		t.Errorf("base moved without a compaction: %v", later.CostBaseUSD)
+	}
+}
+
+func TestCompactionThroughZeroResetsSpend(t *testing.T) {
+	sample := func(prev SessionSnapshot, tokens int, cost float64) SessionSnapshot {
+		p := statuslinePayload{SessionID: "s"}
+		p.ContextWindow.CurrentUsage.InputTokens = tokens
+		p.Cost.TotalCostUSD = cost
+		return updateSnapshot(prev, p, "hive-x", time.Unix(1000, 0))
+	}
+	big := sample(SessionSnapshot{}, 366_000, 200)
+
+	after := sample(sample(big, 0, 210), 80_000, 211)
+	if after.CostBaseUSD != 210 && after.CostBaseUSD != 211 {
+		t.Errorf("after compaction cost base = %v, want the spend at compaction", after.CostBaseUSD)
+	}
+	if after.OpenedAtTokens != 80_000 {
+		t.Errorf("after compaction baseline = %d, want 80000", after.OpenedAtTokens)
+	}
+
+	if same := sample(sample(big, 0, 210), 366_000, 211); same.CostBaseUSD != 0 {
+		t.Errorf("a dip to zero alone reset the spend: base = %v", same.CostBaseUSD)
+	}
+
+	stuck := SessionSnapshot{SessionID: "s", CtxTokens: 126_000, OpenedAtTokens: 331_000, CostUSD: 246}
+	if healed := sample(stuck, 127_000, 247); healed.windowCostUSD() > 1 {
+		t.Errorf("a missed compaction still counts $%.0f", healed.windowCostUSD())
+	}
+
+	if cleared := sample(SessionSnapshot{}, 0, 30); cleared.windowCostUSD() != 0 {
+		t.Errorf("a cleared session inherited $%.0f", cleared.windowCostUSD())
+	}
+}
+
+func TestModMeasureKeepsStatuslineScale(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	now := time.Now()
+	if err := os.MkdirAll(modDir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	state := fmt.Sprintf(`{"session":"s","measuredAt":%d,"at":%d,"context":{"tokens":281836,"window":1000000,"percent":28}}`,
+		now.UnixMilli(), now.UnixMilli())
+	if err := os.WriteFile(filepath.Join(modDir(), "s.state.json"), []byte(state), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := SessionSnapshot{SessionID: "s", CtxTokens: 281836, CtxPct: 70, CapturedAt: now.Add(-time.Minute)}
+	if !applyModMeasure(&s, now) || s.CtxPct != 70 {
+		t.Fatalf("context = %v%%, want the statusline's 70%%", s.CtxPct)
+	}
+	if v, _ := computeVerdict(s, defaultTelemetryConfig(), now); v != VerdictHandOff {
+		t.Errorf("verdict = %s, want hand_off", v)
 	}
 }

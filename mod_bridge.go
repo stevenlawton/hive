@@ -182,7 +182,11 @@ func applyModMeasure(s *SessionSnapshot, now time.Time) bool {
 		return false
 	}
 	if c := state.Context; c != nil && c.Percent != nil && c.Tokens != nil {
-		s.CtxPct, s.CtxTokens = *c.Percent, *c.Tokens
+		pct := *c.Percent
+		if s.CtxTokens > 0 && s.CtxPct > 0 {
+			pct = s.CtxPct * float64(*c.Tokens) / float64(s.CtxTokens)
+		}
+		s.CtxPct, s.CtxTokens = pct, *c.Tokens
 	}
 	if state.CostUSD != nil {
 		s.CostUSD = *state.CostUSD
