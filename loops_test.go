@@ -34,6 +34,8 @@ func TestNextLoopStep(t *testing.T) {
 		{"repo asleep", keptLoop{Launched: old}, loopSeen{cwd: true, asleep: true}, loopLeave, 0, false},
 		{"folder gone", keptLoop{Launched: old}, loopSeen{}, loopLeave, 0, true},
 		{"given up stays down", keptLoop{GaveUp: "x", Restart: true}, dead, loopLeave, 0, true},
+		{"stop waits while busy", keptLoop{Stopping: true}, busy, loopLeave, 0, false},
+		{"stop closes when idle", keptLoop{Stopping: true}, idle, loopDrop, 0, false},
 	} {
 		got, after := nextLoopStep(c.l, c.s, now)
 		if got != c.want || after.QuickDeaths != c.deaths || (after.GaveUp != "") != c.gaveUp {
@@ -54,7 +56,10 @@ func TestLoopStoreRoundTrip(t *testing.T) {
 	if found, err := editLoop("hive-b", func(*keptLoop) {}); found || err != nil {
 		t.Fatal("unknown loop", found, err)
 	}
-	if err := stopLoop("hive-a"); err != nil || len(loadLoops()) != 0 {
+	if err := stopLoop("hive-a"); err != nil || !loadLoops()["hive-a"].Stopping {
+		t.Fatal("stopping", err)
+	}
+	if err := dropLoop("hive-a"); err != nil || len(loadLoops()) != 0 {
 		t.Fatal("stop", err)
 	}
 }

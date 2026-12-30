@@ -25,6 +25,7 @@ type keptLoop struct {
 	QuickDeaths int       `json:"quickDeaths,omitempty"`
 	GaveUp      string    `json:"gaveUp,omitempty"`
 	Shown       bool      `json:"shown,omitempty"`
+	Stopping    bool      `json:"stopping,omitempty"`
 }
 
 type loopSeen struct {
@@ -37,6 +38,7 @@ const (
 	loopLeave loopStep = iota
 	loopLaunch
 	loopClose
+	loopDrop
 )
 
 func nextLoopStep(l keptLoop, s loopSeen, now time.Time) (loopStep, keptLoop) {
@@ -49,6 +51,11 @@ func nextLoopStep(l keptLoop, s loopSeen, now time.Time) (loopStep, keptLoop) {
 		return loopLaunch, l
 	}
 	switch {
+	case l.Stopping:
+		if s.claude && !s.idle {
+			return loopLeave, l
+		}
+		return loopDrop, l
 	case l.GaveUp != "" || s.asleep:
 		return loopLeave, l
 	case !l.WakeAt.IsZero() && now.Before(l.WakeAt):
@@ -155,6 +162,11 @@ func editLoop(session string, change func(*keptLoop)) (found bool, err error) {
 
 func stopLoop(session string) error {
 	_ = clearPing(loopPingID(session))
+	_, err := editLoop(session, func(l *keptLoop) { l.Stopping = true })
+	return err
+}
+
+func dropLoop(session string) error {
 	return updateLoops(func(loops map[string]keptLoop) { delete(loops, session) })
 }
 

@@ -14,7 +14,7 @@ const loopUsage = `usage: hive loop <command>
   keep <start line>    have hive keep this session running that line
   round                report a finished round
   hibernate <when>     close until 30m, 2h or 07:00 from now, then start fresh
-  stop [session]       stop keeping it; the session itself carries on
+  stop [session]       close its Claude once idle and stop keeping it
   list                 show the loops
 `
 
@@ -82,6 +82,8 @@ func loopCmd(args []string) error {
 			l := loops[name]
 			state := "running"
 			switch {
+			case l.Stopping:
+				state = "stopping"
 			case l.GaveUp != "":
 				state = "stopped: " + l.GaveUp
 			case !l.WakeAt.IsZero():
@@ -109,6 +111,9 @@ func loopCmd(args []string) error {
 		cwd, err := os.Getwd()
 		if err != nil {
 			return err
+		}
+		if meta, ok := findClaudeUnder(panePIDs()[session], sessionsDir()); ok && meta.CWD != "" {
+			cwd = meta.CWD
 		}
 		start := strings.Join(args[1:], " ")
 		if strings.ContainsAny(start, "\r\n") {

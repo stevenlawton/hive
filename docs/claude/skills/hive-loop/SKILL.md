@@ -16,4 +16,4 @@ Do not start the command yourself. Tell Steve what the script printed, in one li
 
 With nothing after `/hive-loop`, run `/home/steve/repos/workspace/hive loop list` and show the result.
 
-To stop keeping a loop: `/home/steve/repos/workspace/hive loop stop`.
+To stop a loop: `/home/steve/repos/workspace/hive loop stop`. Hive closes this Claude once it is idle, so say what you need to and end your turn.

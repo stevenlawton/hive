@@ -396,6 +396,9 @@ func nameIdleOutside(cfg *Config, st SavedState) []SavedSession {
 }
 
 func startSaved(cfg *Config, s SavedSession, running func(string) (bool, error)) error {
+	if kept, err := editLoop(s.Name, func(l *keptLoop) { l.Restart = true }); kept || err != nil {
+		return err
+	}
 	for repo, c := range cfg.ActiveConnectors {
 		if s.Name == TmuxSessionName(repo, false) {
 			return StartConnectorSession(s.Name, c)

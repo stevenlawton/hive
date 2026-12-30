@@ -151,6 +151,7 @@ type model struct {
 	canned      cannedMenu
 	cannedStore *CannedStore
 	loops       loopMenu
+	hiddenLoops map[string]hiddenPane
 
 	// Future-prompt popup: notes parked against a session while the five-hour
 	// quota is spent, fired when the window rolls over

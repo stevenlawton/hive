@@ -28,18 +28,38 @@ type loopMenuMsg struct{ index, x int }
 
 type loopRowClickMsg struct{ row int }
 
+type hiddenPane struct{ tab, label string }
+
 func (m *model) hideLoopPanes() {
 	loops := loadLoops()
+	for session, pane := range m.hiddenLoops {
+		if l, kept := loops[session]; kept && !l.Shown && !l.Stopping {
+			continue
+		}
+		delete(m.hiddenLoops, session)
+		if tab, ok := m.workspace.Tabs[pane.tab]; ok && tab.SplitPane.IndexOfSession(session) < 0 && TmuxHasSession(session) {
+			focus := tab.SplitPane.FocusIdx
+			tab.SplitPane.AddSplit(pane.label, session)
+			tab.SplitPane.FocusIdx = focus
+		}
+	}
 	for id, tab := range m.workspace.Tabs {
 		for _, session := range slices.Sorted(maps.Keys(loops)) {
-			if !loops[session].Shown {
-				m.removeLoopPane(id, tab.SplitPane.IndexOfSession(session))
+			i := tab.SplitPane.IndexOfSession(session)
+			if i < 0 || loops[session].Shown || loops[session].Stopping {
+				continue
+			}
+			pane := hiddenPane{id, tab.SplitPane.Splits[i].Label}
+			if m.removeLoopPane(id, i) {
+				if m.hiddenLoops == nil {
+					m.hiddenLoops = map[string]hiddenPane{}
+				}
+				m.hiddenLoops[session] = pane
 			}
 		}
 	}
 }
 
-// removeLoopPane never takes a tab's last pane, or the tab and its menu would go with it.
 func (m *model) removeLoopPane(tabID string, i int) bool {
 	tab, ok := m.workspace.Tabs[tabID]
 	if !ok || i < 0 || len(tab.SplitPane.Splits) < 2 {
@@ -119,6 +139,7 @@ func (m *model) pickLoopRow(i int) {
 		if err := stopLoop(row.session); err != nil {
 			m.err = err
 		}
+		m.hideLoopPanes()
 		return
 	}
 	var picked keptLoop

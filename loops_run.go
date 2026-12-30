@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-const loopBrief = "You are a loop that hive keeps running. After each finished round, once no subagent or background job of yours is still running, run `%[1]s loop round` and do what it prints. When there is nothing left to do, run `%[1]s loop hibernate <when>` (30m, 2h or 07:00) and end your turn."
+const loopBrief = "You are a loop that hive keeps running. After each finished round, once your subagents and that round's own jobs are done (a long-lived watcher that a new session can start again does not count), run `%[1]s loop round` and do what it prints. When there is nothing left to do, run `%[1]s loop hibernate <when>` (30m, 2h or 07:00) and end your turn. Hive may then close or restart you, which ends your background jobs."
 
 func loopCommand(exe, start string) string {
 	return claudeCommand("--permission-mode auto --append-system-prompt " +
@@ -56,7 +56,7 @@ func runLoops(now time.Time) {
 		l := loops[session]
 		meta, claude := findClaudeUnder(pids[session], sessionsDir())
 		_, statErr := os.Stat(l.Cwd)
-		step, after := nextLoopStep(l, loopSeen{claude: claude, idle: meta.Status == "idle", cwd: statErr == nil, asleep: sleeping.holds(session)}, now)
+		step, after := nextLoopStep(l, loopSeen{claude: claude, idle: meta.Status == "idle" || meta.Status == "shell", cwd: statErr == nil, asleep: sleeping.holds(session)}, now)
 		if after == l && step == loopLeave {
 			continue
 		}
@@ -78,6 +78,13 @@ func runLoops(now time.Time) {
 			err = launchLoop(after)
 		case loopClose:
 			err = closeLoop(after)
+		case loopDrop:
+			if claude {
+				err = closeLoop(after)
+			}
+			if err == nil {
+				err = dropLoop(session)
+			}
 		}
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "hive loop: %s: %v\n", session, err)
@@ -106,7 +113,7 @@ func loopAction(a actionRequest) (string, error) {
 		return "", actionError{404, "hive is not keeping that loop"}
 	}
 	if a.Action == "loop-stop" {
-		return "Loop stopped.", stopLoop(a.Session)
+		return "Stopping it once it is idle.", stopLoop(a.Session)
 	}
 	_ = clearPing(loopPingID(a.Session))
 	_, err := editLoop(a.Session, func(l *keptLoop) {
