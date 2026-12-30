@@ -25,6 +25,7 @@ func apiNeeds(w http.ResponseWriter, r *http.Request) {
 	}
 	needs := addPings(needsIn(*published, claude), *published, claude, pingedSessions(sessionsDir()), time.Now())
 	needs = diskAlert.add(needs, readDisk("/"), time.Now())
+	notePhonePoll(r, time.Now())
 	writeJSON(w, 200, map[string]any{"needs": needs})
 }
 

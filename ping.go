@@ -22,6 +22,7 @@ type ping struct {
 	Text    string `json:"text"`
 	Cwd     string `json:"cwd"`
 	At      int64  `json:"at"`
+	Sent    string `json:"sent,omitempty"`
 }
 
 func pingDir() string {
@@ -137,6 +138,6 @@ func runPingCmd(args []string) int {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		return 1
 	}
-	fmt.Println("pinged: the phone app picks it up within about 20s, if it is watching this hive")
+	fmt.Println("pinged: the phone app picks it up within about 20s; if it has not within a minute, hive sends it to Telegram")
 	return 0
 }
