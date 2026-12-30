@@ -104,7 +104,19 @@ with a warning on stderr.
 
 ### Phone view
 
-With `web_port` set, `http://<machine-ip>:<port>/tabs.html` shows each tab, its panes, what each Claude is doing and its subagents. It has no login.
+With `web_port` set, `http://<machine-ip>:<port>/tabs.html` shows each tab, its panes, what each Claude is doing and its subagents. Anyone who can reach the port can look. Messaging a Claude, answering it, session actions and disk cleaning need a paired device: run `hive pair` and enter the code there. Backlog reviews and task changes are not protected.
+
+The same page is wrapped as an [Android app](app/README.md).
+
+### Out of memory
+
+Each tmux pane is its own systemd scope, and by default the whole scope is stopped when the kernel kills any process in it for memory, taking Claude with it. To lose only the process that was killed:
+
+```bash
+mkdir -p ~/.config/systemd/user/tmux-spawn-.scope.d
+printf '[Scope]\nOOMPolicy=continue\n' > ~/.config/systemd/user/tmux-spawn-.scope.d/oom.conf
+systemctl --user daemon-reload
+```
 
 ### Workspace view
 
