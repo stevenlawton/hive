@@ -394,10 +394,17 @@ func (m *model) forgetSessions(names []string) {
 		}
 	}
 	for id, tab := range m.workspace.Tabs {
+		focused := ""
+		if split := tab.SplitPane.FocusedSplit(); split != nil {
+			focused = split.SessionName
+		}
 		for _, split := range slices.Clone(tab.SplitPane.Splits) {
 			if slices.Contains(names, split.SessionName) {
 				tab.SplitPane.RemoveSplit(split.Label)
 			}
+		}
+		if at := tab.SplitPane.IndexOfSession(focused); at >= 0 {
+			tab.SplitPane.FocusIdx = at
 		}
 		if len(tab.SplitPane.Splits) == 0 {
 			m.workspace.CloseTab(id)

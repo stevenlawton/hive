@@ -55,6 +55,9 @@ func main() {
 		os.Exit(runStateCmd(os.Args[2:]))
 	}
 	if len(os.Args) > 1 && os.Args[1] == "session-end" {
+		if len(os.Args) > 2 && os.Args[2] == "reap" {
+			os.Exit(runReapCmd(os.Args[3:]))
+		}
 		os.Exit(runSessionEndCmd(os.Stdin))
 	}
 

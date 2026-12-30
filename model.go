@@ -1220,6 +1220,7 @@ func (m model) handleTick() (tea.Model, tea.Cmd) {
 	}
 	m.hideLoopPanes()
 
+	m.collectEnded(liveSessions)
 	m.applySessionVerdicts(time.Now(), liveSessions)
 
 	deadAlerts := DetectDeadSessions(m.items, liveSessions)
