@@ -7,6 +7,9 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
@@ -26,6 +29,9 @@ class WatchService : Service() {
     private val alerted = mutableMapOf<String, String>()
     private var failures = 0
     private var lastSeen = 0L
+    private var homeNetwork: Network? = null
+
+    private val connectivity by lazy { getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager }
 
     private val notifications by lazy { getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager }
 
@@ -68,6 +74,8 @@ class WatchService : Service() {
         try {
             val address = getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE)
                 .getString(MainActivity.ADDRESS, null) ?: return
+            val network = connectivity.activeNetwork
+            if (!onWifi(network)) return away()
             val connection = URL("$address/api/needs").openConnection() as HttpURLConnection
             connection.connectTimeout = 8000
             connection.readTimeout = 8000
@@ -81,14 +89,24 @@ class WatchService : Service() {
             failures = 0
             notifications.cancel(HOST_DOWN, ALERT_ID)
             lastSeen = System.currentTimeMillis()
+            homeNetwork = network
             notifications.notify(STATUS_ID, status("Watching hive"))
         } catch (e: Exception) {
+            if (homeNetwork != null && connectivity.activeNetwork != homeNetwork) return away()
             if (++failures < FAILURES_BEFORE_WARNING) return
             val since = if (lastSeen == 0L) "" else
                 " since " + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(lastSeen))
             notifications.notify(STATUS_ID, status("Can't reach hive$since. You will not be alerted."))
             if (failures == FAILURES_BEFORE_WARNING && lastSeen != 0L) alertDown(since)
         }
+    }
+
+    private fun onWifi(network: Network?): Boolean =
+        connectivity.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+
+    private fun away() {
+        failures = 0
+        notifications.notify(STATUS_ID, status("Not on home WiFi. Pings come by Telegram."))
     }
 
     private fun alertDown(since: String) {

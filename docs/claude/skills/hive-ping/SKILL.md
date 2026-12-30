@@ -13,4 +13,5 @@ Run this once, with the message as one quoted argument:
 - With `/hive-ping <text>`, send his text. With no text, write one line saying what you need from him now.
 - Never put secrets, keys or personal data in the message.
 - A later ping replaces the earlier one. It clears itself when you are next given work; `ping.sh --clear` removes it sooner.
+- If the phone app does not pick it up within a minute (away from home), hive sends it to Telegram.
 - If it fails, show the error. Do not look for another way to reach him.

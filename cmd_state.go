@@ -123,6 +123,8 @@ func tuiRunning() bool {
 type headlessHive struct {
 	bus *busRuntime
 	web *http.Server
+
+	stopRelay func()
 }
 
 func (h *headlessHive) runWhileNoTUI(cfg *Config, store *StateStore) {
@@ -134,6 +136,7 @@ func (h *headlessHive) runWhileNoTUI(cfg *Config, store *StateStore) {
 		if h.web != nil {
 			_ = h.web.Close()
 			h.web = nil
+			h.stopRelay()
 		}
 		return
 	}
@@ -142,7 +145,9 @@ func (h *headlessHive) runWhileNoTUI(cfg *Config, store *StateStore) {
 		tabs := savedTabs(st, listedRepos(cfg))
 		publishedTabs.Store(&tabs)
 		if h.web == nil {
-			h.web = serveWebIfFree(cfg.WebPort)
+			if h.web = serveWebIfFree(cfg.WebPort); h.web != nil {
+				h.stopRelay = startPingRelay()
+			}
 		}
 	}
 	if h.bus != nil {

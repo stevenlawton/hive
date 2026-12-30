@@ -594,6 +594,7 @@ func serveAlongside(port int) {
 	}
 	srv := &http.Server{Handler: newServeMux(), ReadHeaderTimeout: 10 * time.Second}
 	fmt.Printf("hive web on http://%s:%d/\n", hostGuess("0.0.0.0"), port)
+	defer startPingRelay()()
 	if err := srv.Serve(ln); err != nil {
 		fmt.Fprintf(os.Stderr, "hive web: %v\n", err)
 	}
