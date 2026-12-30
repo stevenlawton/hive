@@ -27,6 +27,9 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "todo" {
 		os.Exit(runTodoCmd(os.Args[2:]))
 	}
+	if len(os.Args) > 1 && os.Args[1] == "loop" {
+		os.Exit(runLoopCmd(os.Args[2:]))
+	}
 	if len(os.Args) > 1 && os.Args[1] == "ping" {
 		os.Exit(runPingCmd(os.Args[2:]))
 	}

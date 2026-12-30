@@ -200,7 +200,7 @@ func apiAction(w http.ResponseWriter, r *http.Request) {
 
 func runAction(a actionRequest) (string, error) {
 	switch a.Action {
-	case "restart", "sleep", "wake", "cancel", "fresh", "remote", "resume":
+	case "restart", "sleep", "wake", "cancel", "fresh", "remote", "resume", "loop-wake", "loop-stop":
 	default:
 		return "", actionError{400, "unknown action"}
 	}
@@ -230,11 +230,16 @@ func runAction(a actionRequest) (string, error) {
 		return "", actionError{500, err.Error()}
 	}
 	switch a.Action {
+	case "loop-wake", "loop-stop":
+		return loopAction(a)
 	case "remote":
 		return toggleRemote(cfg, hiveConfigPath(), a.Repo, a.On)
 	case "resume":
 		return resumeOld(newResumer(cfg, io.Discard), a.Session)
 	case "restart":
+		if _, kept := loadLoops()[a.Session]; kept {
+			return loopAction(a)
+		}
 		for repo := range cfg.ActiveConnectors {
 			if a.Session == TmuxSessionName(repo, false) {
 				return "", fmt.Errorf("connector sessions cannot be restarted")

@@ -150,6 +150,8 @@ type model struct {
 	// Canned-response popup, and the prompts behind it
 	canned      cannedMenu
 	cannedStore *CannedStore
+	loops       loopMenu
+	hiddenLoops map[string]hiddenPane
 
 	// Future-prompt popup: notes parked against a session while the five-hour
 	// quota is spent, fired when the window rolls over
@@ -641,6 +643,12 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.syncModeFromActiveTab()
 		}
 		return m, nil
+	case loopMenuMsg:
+		m.openLoopMenu(msg)
+		return m, nil
+	case loopRowClickMsg:
+		m.pickLoopRow(msg.row)
+		return m, nil
 	case cannedOpenMsg, cannedRowClickMsg, cannedHoverMsg, cannedScrollMsg:
 		return m.handleCannedMouse(msg)
 	case splitClickMsg:
@@ -805,6 +813,10 @@ func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	// one: only one of the two is ever open.
 	if m.future.open {
 		return m.handleFutureKey(msg)
+	}
+
+	if m.loops.open {
+		return m.handleLoopKey(msg)
 	}
 
 	// The canned-prompt popup owns all input while it is open, the same way
@@ -1206,6 +1218,7 @@ func (m model) handleTick() (tea.Model, tea.Cmd) {
 	for _, item := range append(m.adoptOutsideSessions(sessions), m.syncExtraItems(sessions)...) {
 		m.openTabInBackground(item.repo, item.tmuxSes)
 	}
+	m.hideLoopPanes()
 
 	m.applySessionVerdicts(time.Now(), liveSessions)
 
@@ -1960,6 +1973,15 @@ func (m model) closeSplit(tab *ui.WorkspaceTab, split *ui.Split) (tea.Model, tea
 	m.resizeMode = false // dropping a split exits resize mode cleanly
 	m.draggingDivider = -1
 	m.clearDividerHover()
+	if _, kept := loadLoops()[split.SessionName]; kept {
+		if !m.removeLoopPane(tab.ID, tab.SplitPane.IndexOfSession(split.SessionName)) {
+			m.err = fmt.Errorf("this loop is the tab's only pane; right-click the tab to stop it")
+		} else if _, err := editLoop(split.SessionName, func(l *keptLoop) { l.Shown = false }); err != nil {
+			m.err = err
+		}
+		return m, nil
+	}
+
 	// Find the item for this split
 	var item *repoItem
 	for i := range m.items {

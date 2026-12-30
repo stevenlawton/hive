@@ -24,6 +24,7 @@ Config lives at `~/.config/hive/config.yaml` (see `config.example.yaml`). The to
 - **`CLAUDE_CODE_CHILD_SESSION`:** Claude Code sets it in every tool subprocess of every session, not only nested ones. A shell guard on it always trips. To detect an interactive top-level session, check whether the Tasks tools are available.
 - **Prompt mirror:** `docs/claude/` is the versioned copy of the pipeline agents and commands in `~/.claude`, which are symlinks into it (see `docs/claude/README.md`). Edit the repo copy. If the checkout moves or is deleted, those commands and agents stop existing in every repo.
 - **Screen garbling in embedded panes:** corruption that also shows under a plain `tmux attach` is upstream of hive (Claude Code repaint, tmux, or session TERM settings). Do not re-investigate `ui/terminal.go` first.
+- **Kept loops (`hive loop`):** `hive state watch` alone restarts and hibernates them, from `~/.local/share/hive/loops.json`. Anything that cleans up a tmux session or worktree must skip the sessions listed there.
 - **Sessions are never destroyed:** pickup, handoff and takeover flows add a new tmux session beside the existing one. Never kill an existing session to reuse its name.
 - **UX changes need a decision:** keybinding and UX changes get discussed first, with the constraint and options, before code changes.
 

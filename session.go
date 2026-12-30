@@ -598,6 +598,7 @@ func (m *model) reconnectSessions() {
 
 	// Auto-start configured remote sessions
 	m.startConfiguredRemotes()
+	m.hideLoopPanes()
 	m.rebuildDisplayOrder()
 }
 
