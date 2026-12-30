@@ -12,9 +12,20 @@ func currentTabs() ([]liveTab, bool) {
 	if published == nil {
 		return nil, false
 	}
-	pids := panePIDs()
-	return deskTabs(*published, slices.Sorted(maps.Keys(pids)), func(session string) (claudeSessionMeta, bool) {
-		return findClaudeUnder(pids[session], sessionsDir())
+	pids, loops := panePIDs(), loadLoops()
+	sessions := slices.Collect(maps.Keys(pids))
+	for session := range loops {
+		if _, ok := pids[session]; !ok {
+			sessions = append(sessions, session)
+		}
+	}
+	slices.Sort(sessions)
+	return deskTabs(*published, sessions, func(session string) (claudeSessionMeta, bool) {
+		meta, ok := findClaudeUnder(pids[session], sessionsDir())
+		if l, kept := loops[session]; kept && !ok {
+			return claudeSessionMeta{CWD: l.Cwd}, true
+		}
+		return meta, ok
 	}), true
 }
 

@@ -15,6 +15,12 @@ import (
 	"time"
 )
 
+type liveHiveLoop struct {
+	Start  string    `json:"start"`
+	WakeAt time.Time `json:"wakeAt,omitzero"`
+	GaveUp string    `json:"gaveUp,omitempty"`
+}
+
 type liveTab struct {
 	ID       string     `json:"id"`
 	Active   bool       `json:"active"`
@@ -37,6 +43,7 @@ type liveTask struct {
 }
 
 type livePane struct {
+	HiveLoop  *liveHiveLoop  `json:"hiveLoop,omitempty"`
 	Session   string         `json:"session"`
 	Label     string         `json:"label"`
 	Folded    bool           `json:"folded"`
@@ -135,6 +142,7 @@ func apiLive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := time.Now()
+	loops := loadLoops()
 	paired := pairedKey(r)
 	snapshots := readSessionSnapshots(cfg.Telemetry, now)
 	pids := panePIDs()
@@ -147,6 +155,9 @@ func apiLive(w http.ResponseWriter, r *http.Request) {
 		for j := range tab.Panes {
 			pane := &tab.Panes[j]
 			panes = append(panes, pane)
+			if l, ok := loops[pane.Session]; ok {
+				pane.HiveLoop = &liveHiveLoop{Start: l.Start, WakeAt: l.WakeAt, GaveUp: l.GaveUp}
+			}
 			meta, ok := findClaudeUnder(pids[pane.Session], sessionsDir())
 			if !ok {
 				continue

@@ -48,7 +48,7 @@ func lastPhonePoll() time.Time {
 }
 
 func relayPings(sessionDir string, now time.Time, send func(string) error) {
-	for _, meta := range pingedSessions(sessionDir) {
+	for _, meta := range append(pingedSessions(sessionDir), loopPings()...) {
 		p, ok := activePing(meta, now)
 		if !ok || p.Sent != "" {
 			continue

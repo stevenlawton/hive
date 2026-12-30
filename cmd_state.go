@@ -99,6 +99,7 @@ func watchState(cfg *Config, store *StateStore) {
 			continue
 		}
 		headless.runWhileNoTUI(cfg, store)
+		runLoops(time.Now())
 		if !tuiRunning() {
 			if _, err := drainSleepers(openSleepStore(), tmuxSleepOps(store)); err != nil {
 				fmt.Fprintf(os.Stderr, "hive state: %v\n", err)

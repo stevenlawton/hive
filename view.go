@@ -73,6 +73,10 @@ func (m model) View() tea.View {
 			content = overlayBox(content, m.renderCannedPopup(), m.canned.geom.x, m.canned.geom.y)
 			paneCursor = nil // the popup owns input; its form draws its own cursor
 		}
+		if m.loops.open {
+			content = overlayBox(content, renderLoopMenu(m.loops, m.width), m.loops.left(m.width), 1)
+			paneCursor = nil
+		}
 	case viewBus:
 		m.workspace.TabBar.Width = m.width
 		tabBar := m.workspace.TabBar.View()
@@ -126,6 +130,21 @@ func (m model) View() tea.View {
 		mouse := msg.Mouse()
 		switch msg.(type) {
 		case tea.MouseClickMsg:
+			if m.loops.open {
+				row := m.loops.rowAt(mouse.X, mouse.Y, m.width)
+				return func() tea.Msg { return loopRowClickMsg{row: row} }
+			}
+			if m.mode == viewWorkspace && mouse.Button == tea.MouseRight && mouse.Y == 0 {
+				x := 0
+				for i, w := range m.workspace.TabBar.TabWidths() {
+					if mouse.X >= x && mouse.X < x+w {
+						index, at := i, x
+						return func() tea.Msg { return loopMenuMsg{index: index, x: at} }
+					}
+					x += w
+				}
+				return nil
+			}
 			if m.canned.open {
 				// The popup swallows every click: on a row it fires that
 				// prompt, anywhere else it just closes.

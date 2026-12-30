@@ -353,10 +353,10 @@ func collectState(store *StateStore) (SavedState, error) {
 func restoreSessions(cfg *Config, st SavedState, out io.Writer) int {
 	running := resumer{sessionDir: sessionsDir(), procDir: "/proc"}.running
 	restored := 0
-	sleeping := openSleepStore()
+	sleeping, loops := openSleepStore(), loadLoops()
 	st = withoutSkipped(cfg, st)
 	for _, s := range append(slices.Clone(st.Sessions), nameIdleOutside(cfg, st)...) {
-		if s.Name == "" || TmuxHasSession(s.Name) || sleeping.asleep(s) {
+		if _, loop := loops[s.Name]; loop || s.Name == "" || TmuxHasSession(s.Name) || sleeping.asleep(s) {
 			continue
 		}
 		if err := startSaved(cfg, s, running); err != nil {
@@ -447,7 +447,7 @@ func (m *model) restoreState(st SavedState) int {
 
 func pendingRestore(st SavedState) bool {
 	for _, sess := range st.Sessions {
-		if sess.Name != "" && !TmuxHasSession(sess.Name) && !openSleepStore().asleep(sess) {
+		if _, loop := loadLoops()[sess.Name]; !loop && sess.Name != "" && !TmuxHasSession(sess.Name) && !openSleepStore().asleep(sess) {
 			return true
 		}
 	}

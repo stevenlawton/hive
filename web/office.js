@@ -5,6 +5,7 @@ const classes=(n,list)=>{for(const [c,on] of Object.entries(list))n.classList.to
 const ago=t=>{const s=Math.max(0,(Date.now()-new Date(t))/1000);return s<60?Math.round(s)+"s":s<3600?Math.round(s/60)+"m":s<172800?Math.round(s/3600)+"h":Math.round(s/86400)+"d"};
 const words={busy:"Working",waiting:"Needs you",shell:"Shell running",idle:"Idle",none:"No Claude"};
 const onDialog=a=>!!(a.waitingFor||a.state==="waiting");
+const loopRest=h=>h&&(h.gaveUp?"Loop stopped: "+h.gaveUp:h.wakeAt?"Asleep until "+new Date(h.wakeAt).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}):"Starting");
 const stateOf=a=>!a?"none":a.ping||onDialog(a)?"waiting":words[a.state]?a.state:"other";
 const wordFor=a=>words[stateOf(a)]||a.state||"Unknown";
 const isQuiet=s=>s.running&&Date.now()-new Date(s.lastActive)>15*60e3;
@@ -255,8 +256,9 @@ function updateLead(n,p){
   const bubble=!a?"":state==="waiting"?a.ping||a.waitingFor||"Waiting for you":state==="idle"?"":a.doing||"";
   const since=a&&state!=="busy"?" "+ago(a.since):"";
   const name=p.label+(p.folded?" (folded)":""),title=a&&a.title;
-  label(n,bubble,title||name,a?wordFor(a)+since:wordFor(a),title&&name.startsWith("wt:")?name:"");
-  updateMarks(n.querySelector(".marks"),a);
+  const h=p.hiveLoop,word=a?wordFor(a)+since:h?loopRest(h):wordFor(a);
+  label(n,bubble,title||h&&h.start||name,word,(title||h)&&name.startsWith("wt:")?name:"");
+  updateMarks(n.querySelector(".marks"),a,h);
   updateGauge(n,a,a?(a.tokens||0)+(a.subTokens||0):0);
 }
 
@@ -284,12 +286,13 @@ function mark(cls,icon,text){
   n.append(icon,el("span",null,text));
   return n;
 }
-function updateMarks(box,a){
+function updateMarks(box,a,h){
   const goal=a&&a.goal,loop=a&&a.loop;
-  const sig=JSON.stringify([goal&&goal.condition,loop&&[loopWord(loop),loop.running]]);
+  const sig=JSON.stringify([h&&h.start,goal&&goal.condition,loop&&[loopWord(loop),loop.running]]);
   if(box.dataset.sig===sig)return;
   box.dataset.sig=sig;
   box.replaceChildren(...[
+    h&&mark("hive",cycle(),"Hive loop"),
     goal&&mark("goal",flag(),goal.condition),
     loop&&mark("loop"+(loop.running?" running":""),cycle(),loopWord(loop)),
   ].filter(Boolean));
@@ -496,8 +499,19 @@ function boardDetail(t){
 function paneDetail(p){
   const a=p.agent,n=el("div");
   const name=p.label+(p.folded?" (folded)":"");
-  head(a&&a.title||name,stateOf(a),wordFor(a));
-  if(!a)return n;
+  const h=p.hiveLoop;
+  head(a&&a.title||h&&h.start||name,stateOf(a),!a&&h?loopRest(h):wordFor(a));
+  const loopTools=()=>{
+    const row=actions(actionButton(h.wakeAt||h.gaveUp?"Wake now":"Start fresh",{action:"loop-wake",session:p.session},"start it fresh"),
+      actionButton("Stop loop",{action:"loop-stop",session:p.session},"stop the loop"));
+    row.classList.add("pair");
+    return row;
+  };
+  if(h)n.append(el("div","doing","Hive loop: "+h.start));
+  if(!a){
+    if(h)n.append(loopTools());
+    return n;
+  }
   if(a.ping)n.append(el("div","doing warn","Ping: "+a.ping));
   if(a.waitingFor&&!popupOpen(a))n.append(el("div","doing warn","Waiting on: "+a.waitingFor));
   if(a.screen&&onDialog(a))n.append(el("pre","screen",a.screen));
@@ -511,7 +525,7 @@ function paneDetail(p){
   const facts=el("div","facts");
   facts.append(el("div",null,wordFor(a)+" for "+ago(a.since)+(a.ctxPct?", "+Math.round(a.ctxPct)+"% of its memory used":"")),
     el("div",null,[a.title&&name,a.model,a.tokens&&amount(a.tokens+(a.subTokens||0))+" tokens",a.costUSD&&"$"+a.costUSD.toFixed(2)].filter(Boolean).join(", ")));
-  const tools=actions(actionButton("Restart Claude",{action:"restart",session:p.session},"restart"),
+  const tools=h?loopTools():actions(actionButton("Restart Claude",{action:"restart",session:p.session},"restart"),
     actionButton("Put to sleep",{action:"sleep",session:p.session},"sleep this session"));
   tools.classList.add("pair");
   n.append(facts,tools);

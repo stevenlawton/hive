@@ -92,6 +92,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .mark>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .mark.goal{color:var(--goal)}
 .mark.loop{color:var(--shell)}
+.mark.hive{color:var(--goal);border-width:2px}
 .icon{width:11px;height:11px;flex:none;shape-rendering:crispEdges}
 .loop.running .icon{animation:spin 1.6s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
