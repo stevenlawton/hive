@@ -647,16 +647,28 @@ func readSessionSnapshotsFrom(dir string, cfg TelemetryConfig, now time.Time) ma
 		s.Stale = snapshotStale(s, cfg, now)
 
 		// Two Claude sessions in one directory resolve to the same tmux name,
-		// so snapshots collide. The worst verdict wins: taking the freshest
-		// instead let an empty session mask a heavy one in the same directory,
+		// so snapshots collide. The heaviest spend wins, then the worst verdict:
+		// taking the freshest instead let an empty session mask a heavy one,
 		// which is how a 59%/$102 session went uncoloured.
-		if prev, clash := out[s.TmuxSession]; clash &&
-			verdictSeverity(prev.Verdict) >= verdictSeverity(s.Verdict) {
+		if prev, clash := out[s.TmuxSession]; clash && cmp.Or(
+			cmp.Compare(toneRank(spendTone(prev, cfg)), toneRank(spendTone(s, cfg))),
+			cmp.Compare(verdictSeverity(prev.Verdict), verdictSeverity(s.Verdict))) >= 0 {
 			continue
 		}
 		out[s.TmuxSession] = s
 	}
 	return out
+}
+
+func toneRank(tone ui.TabTone) int {
+	switch tone {
+	case ui.ToneDanger:
+		return 2
+	case ui.ToneWarn:
+		return 1
+	default:
+		return 0
+	}
 }
 
 // verdictSeverity ranks verdicts so a collision can be resolved without hiding
@@ -674,32 +686,20 @@ func verdictSeverity(verdict string) int {
 	}
 }
 
-// tabToneForVerdict decides what earns colour in the tab bar. Only a verdict
-// asking for action does: if keep_going tinted a tab then every tab would be
-// tinted all the time, and none of them would mean anything.
-func tabToneForVerdict(verdict string, stale bool) ui.TabTone {
-	// Staleness deliberately does NOT clear the tone. Context and cost do not
-	// decay while a session sits idle, so the verdict is still true — the
-	// session is just quiet. And statuslines refresh on activity rather than on
-	// a timer (no refreshInterval is configured), so going quiet is the normal
-	// state of a session waiting on a human. Clearing the colour there would
-	// hide precisely the sessions worth flagging: idle and holding a big
-	// context is the strongest hand-off candidate there is.
-	_ = stale
-	switch verdict {
-	case VerdictWrapUp:
-		return ui.ToneWarn
-	case VerdictHandOff:
+func spendTone(s SessionSnapshot, cfg TelemetryConfig) ui.TabTone {
+	spent := s.windowCostUSD()
+	switch {
+	case cfg.HandoffAtCostUSD > 0 && spent >= cfg.HandoffAtCostUSD:
 		return ui.ToneDanger
-	case VerdictPark:
-		return ui.ToneInfo
+	case cfg.WrapupAtCostUSD > 0 && spent >= cfg.WrapupAtCostUSD:
+		return ui.ToneWarn
 	default:
 		return ui.ToneNone
 	}
 }
 
-// applySessionVerdicts colours each tab by its session's verdict, so "which of
-// these nine needs handing off" is answerable without opening any of them.
+// applySessionVerdicts colours each tab by its session's spend, so "which of
+// these nine is costing the most" is answerable without opening any of them.
 //
 // A tab with no snapshot loses its tone rather than keeping the last one: a
 // session that stopped reporting has no verdict, and holding the old colour
@@ -719,7 +719,7 @@ func (m model) applySessionVerdicts(now time.Time, live map[string]bool) {
 			tab.Tone = ui.ToneNone
 			continue
 		}
-		tab.Tone = tabToneForVerdict(s.Verdict, s.Stale)
+		tab.Tone = spendTone(s, m.cfg.Telemetry)
 	}
 
 	m.workspace.TabBar.RightStatus = fleetStatus(snaps, m.cfg.Telemetry, now)
@@ -740,7 +740,7 @@ func (m model) applySessionVerdicts(now time.Time, live map[string]bool) {
 				term.Tone = ui.ToneNone
 				continue
 			}
-			term.Tone = tabToneForVerdict(s.Verdict, s.Stale)
+			term.Tone = spendTone(s, m.cfg.Telemetry)
 		}
 	}
 }
@@ -767,20 +767,15 @@ func dropDeadSessions(snaps map[string]SessionSnapshot, live map[string]bool) ma
 	return out
 }
 
-// verdictWindowStyle is the tmux window-style for a verdict, or "default" to
-// clear. Deliberately dark: Claude Code paints foreground colours chosen
-// against the terminal's own background, so a strong wash costs readability.
-func verdictWindowStyle(verdict string, stale bool) string {
-	if stale {
-		return "default"
-	}
-	switch verdict {
-	case VerdictHandOff:
+// toneWindowStyle is the tmux window-style for a tone, or "default" to clear.
+// Deliberately dark: Claude Code paints foreground colours chosen against the
+// terminal's own background, so a strong wash costs readability.
+func toneWindowStyle(tone ui.TabTone) string {
+	switch tone {
+	case ui.ToneDanger:
 		return "bg=#2a1416"
-	case VerdictWrapUp:
+	case ui.ToneWarn:
 		return "bg=#2a2410"
-	case VerdictPark:
-		return "bg=#141a2a"
 	default:
 		return "default"
 	}
@@ -799,7 +794,7 @@ func (m model) attachWindowStyle(sessionName string) func() {
 	if !ok {
 		return func() {}
 	}
-	style := verdictWindowStyle(s.Verdict, s.Stale)
+	style := toneWindowStyle(spendTone(s, m.cfg.Telemetry))
 	if style == "default" {
 		return func() {}
 	}

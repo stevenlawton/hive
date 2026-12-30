@@ -22,6 +22,9 @@ notifications:
   poll_interval: 5               # Seconds between health checks
 
 # Per-workspace overrides
+# Tab and pane colour follows spend alone: amber at wrapup_at_cost_usd, red at
+# handoff_at_cost_usd. The other rules colour the statusline.
+#
 # Session telemetry — answers one question per session: hand the work off so it
 # gets picked up elsewhere, or keep going. Every threshold is a ratio, so none
 # of this goes stale when model prices change.

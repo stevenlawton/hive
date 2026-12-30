@@ -25,6 +25,12 @@ func testTelemetryConfig() TelemetryConfig {
 	}
 }
 
+func spendTelemetryConfig() TelemetryConfig {
+	cfg := testTelemetryConfig()
+	cfg.WrapupAtCostUSD, cfg.HandoffAtCostUSD = 50, 120
+	return cfg
+}
+
 // A healthy session: room to spare, recently active, quota fine.
 func healthySnapshot(now time.Time) SessionSnapshot {
 	return SessionSnapshot{
@@ -598,22 +604,22 @@ func TestReadSessionSnapshotsMissingDirIsEmpty(t *testing.T) {
 
 // Only a verdict that wants action earns colour. If keep_going tinted a tab,
 // every tab would be tinted all the time and none of them would mean anything.
-func TestTabToneForVerdict(t *testing.T) {
+func TestSpendToneFollowsDollarsOnly(t *testing.T) {
+	cfg := testTelemetryConfig()
+	cfg.WrapupAtCostUSD, cfg.HandoffAtCostUSD = 50, 120
 	cases := []struct {
-		verdict string
-		stale   bool
-		want    ui.TabTone
+		name string
+		s    SessionSnapshot
+		want ui.TabTone
 	}{
-		{VerdictKeepGoing, false, ui.ToneNone},
-		{VerdictWrapUp, false, ui.ToneWarn},
-		{VerdictHandOff, false, ui.ToneDanger},
-		{VerdictPark, false, ui.ToneInfo},
-		{VerdictHandOff, true, ui.ToneDanger}, // stale keeps its verdict
-		{"", false, ui.ToneNone},
+		{"full context, cheap", SessionSnapshot{CtxPct: 90, CostUSD: 18, Verdict: VerdictHandOff}, ui.ToneNone},
+		{"over the first line", SessionSnapshot{CostUSD: 74}, ui.ToneWarn},
+		{"over the second", SessionSnapshot{CostUSD: 130}, ui.ToneDanger},
+		{"spent before a compaction", SessionSnapshot{CostUSD: 247, CostBaseUSD: 246}, ui.ToneNone},
 	}
 	for _, c := range cases {
-		if got := tabToneForVerdict(c.verdict, c.stale); got != c.want {
-			t.Errorf("tabToneForVerdict(%q, stale=%v) = %v, want %v", c.verdict, c.stale, got, c.want)
+		if got := spendTone(c.s, cfg); got != c.want {
+			t.Errorf("%s: tone = %v, want %v", c.name, got, c.want)
 		}
 	}
 }
@@ -627,7 +633,8 @@ func TestApplySessionVerdictsColoursTheMatchingTab(t *testing.T) {
 	now := time.Date(2026, 8, 27, 12, 0, 0, 0, time.UTC)
 
 	write := func(id, tmux, verdict string, at time.Time) {
-		s := SessionSnapshot{SessionID: id, TmuxSession: tmux, Verdict: verdict, CapturedAt: at}
+		s := SessionSnapshot{SessionID: id, TmuxSession: tmux, Verdict: verdict, CapturedAt: at,
+			CostUSD: map[string]float64{VerdictWrapUp: 60, VerdictHandOff: 130}[verdict]}
 		if err := writeSnapshot(sessionSnapshotPath(id), s); err != nil {
 			t.Fatal(err)
 		}
@@ -647,15 +654,15 @@ func TestApplySessionVerdictsColoursTheMatchingTab(t *testing.T) {
 		live[TmuxSessionName(name, false)] = true
 	}
 
-	m := model{cfg: &Config{Telemetry: testTelemetryConfig()}, workspace: wv}
+	m := model{cfg: &Config{Telemetry: spendTelemetryConfig()}, workspace: wv}
 	m.applySessionVerdicts(now, live)
 
 	want := map[string]ui.TabTone{
 		"alpha": ui.ToneDanger,
 		"beta":  ui.ToneWarn,
 		// gamma's snapshot is stale, and it keeps its tone. Idle is the normal
-		// state of a session waiting on a human, and its context has not shrunk
-		// while it waited. See TestStaleDoesNotSuppressTheTone.
+		// state of a session waiting on a human, and its spend has not shrunk
+		// while it waited.
 		"gamma": ui.ToneDanger,
 		"delta": ui.ToneNone, // no snapshot at all
 	}
@@ -690,7 +697,7 @@ func TestApplySessionVerdictsTintsPanesBySession(t *testing.T) {
 	now := time.Date(2026, 8, 27, 12, 0, 0, 0, time.UTC)
 
 	s := SessionSnapshot{SessionID: "a", TmuxSession: "hive-beta",
-		Verdict: VerdictHandOff, CapturedAt: now.Add(-2 * time.Second)}
+		CostUSD: 130, CapturedAt: now.Add(-2 * time.Second)}
 	if err := writeSnapshot(sessionSnapshotPath("a"), s); err != nil {
 		t.Fatal(err)
 	}
@@ -704,7 +711,7 @@ func TestApplySessionVerdictsTintsPanesBySession(t *testing.T) {
 
 	live := map[string]bool{"hive-beta": true, "hive-gamma": true}
 
-	m := model{cfg: &Config{Telemetry: testTelemetryConfig()}, workspace: wv}
+	m := model{cfg: &Config{Telemetry: spendTelemetryConfig()}, workspace: wv}
 	m.applySessionVerdicts(now, live)
 
 	if got := wt.SplitPane.Splits[0].Terminal.Tone; got != ui.ToneDanger {
@@ -741,15 +748,12 @@ func TestTmuxWindowStyleArgs(t *testing.T) {
 	}
 }
 
-func TestVerdictWindowStyle(t *testing.T) {
-	if s := verdictWindowStyle(VerdictKeepGoing, false); s != "default" {
-		t.Errorf("keep_going = %q, want default (no wash for the common case)", s)
+func TestToneWindowStyle(t *testing.T) {
+	if s := toneWindowStyle(ui.ToneNone); s != "default" {
+		t.Errorf("no tone = %q, want default (no wash for the common case)", s)
 	}
-	if s := verdictWindowStyle(VerdictHandOff, false); s == "default" {
-		t.Error("hand_off should tint")
-	}
-	if s := verdictWindowStyle(VerdictHandOff, true); s != "default" {
-		t.Errorf("a stale verdict must not tint: %q", s)
+	if s := toneWindowStyle(ui.ToneDanger); s == "default" {
+		t.Error("heavy spend should tint")
 	}
 }
 
@@ -847,22 +851,6 @@ func TestVerdictSeverityOrdering(t *testing.T) {
 	}
 	if verdictSeverity("") != 0 {
 		t.Error("an unknown verdict must rank lowest, not highest")
-	}
-}
-
-// Context and cost do not decay while a session sits idle, so a stale
-// snapshot's verdict is still TRUE — the session is merely quiet. Statuslines
-// refresh on activity, not on a timer, so going quiet is normal and must not
-// strip the colour off the sessions most worth flagging.
-func TestStaleDoesNotSuppressTheTone(t *testing.T) {
-	if got := tabToneForVerdict(VerdictHandOff, true); got != ui.ToneDanger {
-		t.Errorf("stale hand_off tone = %v, want ToneDanger — idle+big is the strongest candidate", got)
-	}
-	if got := tabToneForVerdict(VerdictWrapUp, true); got != ui.ToneWarn {
-		t.Errorf("stale wrap_up tone = %v, want ToneWarn", got)
-	}
-	if got := tabToneForVerdict(VerdictKeepGoing, true); got != ui.ToneNone {
-		t.Errorf("stale keep_going tone = %v, want ToneNone", got)
 	}
 }
 
@@ -1064,6 +1052,7 @@ func TestApplySessionVerdictsIgnoresSessionsThatAreGone(t *testing.T) {
 
 	write := func(id, tmux, verdict string) {
 		s := SessionSnapshot{SessionID: id, TmuxSession: tmux, Verdict: verdict,
+			CostUSD:    map[string]float64{VerdictWrapUp: 60, VerdictHandOff: 130}[verdict],
 			CapturedAt: now.Add(-2 * time.Second)}
 		if err := writeSnapshot(sessionSnapshotPath(id), s); err != nil {
 			t.Fatal(err)
@@ -1082,7 +1071,7 @@ func TestApplySessionVerdictsIgnoresSessionsThatAreGone(t *testing.T) {
 	// alpha is still running; beta's tmux session has ended.
 	live := map[string]bool{TmuxSessionName("alpha", false): true}
 
-	m := model{cfg: &Config{Telemetry: testTelemetryConfig()}, workspace: wv}
+	m := model{cfg: &Config{Telemetry: spendTelemetryConfig()}, workspace: wv}
 	m.applySessionVerdicts(now, live)
 
 	if got := tabToneByID(t, wv, "alpha"); got != ui.ToneWarn {
@@ -1104,7 +1093,7 @@ func TestApplySessionVerdictsKeepsTonesWhenLivenessIsUnknown(t *testing.T) {
 	now := time.Date(2026, 8, 27, 12, 0, 0, 0, time.UTC)
 
 	s := SessionSnapshot{SessionID: "a", TmuxSession: TmuxSessionName("alpha", false),
-		Verdict: VerdictHandOff, CapturedAt: now.Add(-2 * time.Second)}
+		CostUSD: 130, CapturedAt: now.Add(-2 * time.Second)}
 	if err := writeSnapshot(sessionSnapshotPath("a"), s); err != nil {
 		t.Fatal(err)
 	}
@@ -1112,7 +1101,7 @@ func TestApplySessionVerdictsKeepsTonesWhenLivenessIsUnknown(t *testing.T) {
 	wv := ui.NewWorkspaceView()
 	wv.TabBar.Add("alpha", "alpha")
 
-	m := model{cfg: &Config{Telemetry: testTelemetryConfig()}, workspace: wv}
+	m := model{cfg: &Config{Telemetry: spendTelemetryConfig()}, workspace: wv}
 	m.applySessionVerdicts(now, nil)
 
 	if got := tabToneByID(t, wv, "alpha"); got != ui.ToneDanger {
@@ -1148,7 +1137,7 @@ func TestApplySessionVerdictsFleetStatusIgnoresSessionsThatAreGone(t *testing.T)
 	wv := ui.NewWorkspaceView()
 	wv.TabBar.Add("alpha", "alpha")
 
-	m := model{cfg: &Config{Telemetry: testTelemetryConfig()}, workspace: wv}
+	m := model{cfg: &Config{Telemetry: spendTelemetryConfig()}, workspace: wv}
 	m.applySessionVerdicts(now, map[string]bool{TmuxSessionName("alpha", false): true})
 
 	// One live session spending $10 an hour. Counting the ended one too would
