@@ -1207,6 +1207,7 @@ func (m model) handleTick() (tea.Model, tea.Cmd) {
 		m.openTabInBackground(item.repo, item.tmuxSes)
 	}
 
+	m.collectEnded(liveSessions)
 	m.applySessionVerdicts(time.Now(), liveSessions)
 
 	deadAlerts := DetectDeadSessions(m.items, liveSessions)
