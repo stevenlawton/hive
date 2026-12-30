@@ -156,6 +156,9 @@ func inUse(dir string) bool {
 		}
 		return path == dir || strings.HasPrefix(path, dir+string(filepath.Separator))
 	}
+	if sleepsIn(openSleepStore(), within) {
+		return true
+	}
 	out, err := tmuxOutput("list-panes", "-a", "-F", "#{pane_current_path}\n#{session_path}")
 	if err != nil && !noTmuxServer(err) {
 		return true
@@ -172,6 +175,26 @@ func inUse(dir string) bool {
 		_, err := os.Stat(fmt.Sprintf("/proc/%d", meta.PID))
 		return err == nil
 	})
+}
+
+func sleepsIn(store *SleepStore, within func(string) bool) bool {
+	if store == nil {
+		return true
+	}
+	repos := map[string]*sleepingRepo{}
+	data, err := os.ReadFile(store.path)
+	if errors.Is(err, os.ErrNotExist) {
+		return false
+	}
+	if err != nil || json.Unmarshal(data, &repos) != nil {
+		return true
+	}
+	for _, repo := range repos {
+		if slices.ContainsFunc(repo.Closed, func(s SavedSession) bool { return within(s.Cwd) }) {
+			return true
+		}
+	}
+	return false
 }
 
 func noTmuxServer(err error) bool {

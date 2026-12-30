@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stevenlawton/hive/ui"
 )
 
 func git(t *testing.T, dir string, args ...string) {
@@ -178,5 +180,41 @@ func TestTakeEndedLeavesAFreshMarkerForALiveSession(t *testing.T) {
 	takeEnded(map[string]bool{"hive-x": true})
 	if got := takeEnded(nil); len(got) != 0 {
 		t.Fatalf("stale marker survived: %v", got)
+	}
+}
+
+func TestInUseBySleepingSession(t *testing.T) {
+	privateTmux(t)
+	_, wt := newWorktree(t, "one", "one")
+	if inUse(wt) {
+		t.Fatal("nothing is using it yet")
+	}
+	store := openSleepStore()
+	if err := os.MkdirAll(filepath.Dir(store.path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Save(map[string]*sleepingRepo{"r": {Closed: []SavedSession{{Name: "hive-r~2", Cwd: wt}}}}); err != nil {
+		t.Fatal(err)
+	}
+	if !inUse(wt) {
+		t.Fatal("a sleeping session's worktree must stay")
+	}
+	putFile(t, store.path, "{")
+	if !inUse(wt) {
+		t.Fatal("an unreadable sleep record must keep the worktree")
+	}
+}
+
+func TestForgetSessionsKeepsFocus(t *testing.T) {
+	privateTmux(t)
+	m := &model{workspace: ui.NewWorkspaceView()}
+	m.workspace.OpenTab("r", "r", "hive-r", "main")
+	panes := m.workspace.Tabs["r"].SplitPane
+	panes.AddSplit("a", "hive-r-wt-a")
+	panes.AddSplit("b", "hive-r-wt-b")
+	panes.FocusIdx = 1
+	m.forgetSessions([]string{"hive-r"})
+	if got := panes.FocusedSplit().SessionName; got != "hive-r-wt-a" {
+		t.Fatalf("focus moved to %s", got)
 	}
 }
