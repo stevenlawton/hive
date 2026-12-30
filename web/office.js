@@ -536,7 +536,7 @@ let saying=null,sending=false;
 const key=()=>localStorage.getItem("hiveKey");
 function renderSay(){
   const pane=selected&&selected.session&&!selected.sub&&tabs.flatMap(t=>t.panes).find(p=>p.session===selected.session);
-  const agent=pane&&pane.agent,form=$("say");
+  const agent=pane&&!/^(hive|kl)-rc-/.test(pane.session)&&pane.agent,form=$("say");
   form.hidden=!agent;
   if(!agent)return;
   if(saying!==pane.session){

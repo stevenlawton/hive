@@ -123,8 +123,8 @@ func (m model) publishLiveTabs() {
 }
 
 func apiLive(w http.ResponseWriter, r *http.Request) {
-	published := publishedTabs.Load()
-	if published == nil {
+	published, ok := currentTabs()
+	if !ok {
 		writeJSON(w, 503, map[string]string{"error": "no hive is publishing tabs here; open this page from the running hive"})
 		return
 	}
@@ -139,10 +139,10 @@ func apiLive(w http.ResponseWriter, r *http.Request) {
 	snapshots := readSessionSnapshots(cfg.Telemetry, now)
 	pids := panePIDs()
 	titles := TmuxPaneTitles()
-	tabs := make([]liveTab, len(*published))
+	tabs := make([]liveTab, len(published))
 	var panes []*livePane
-	for i, tab := range *published {
-		tab.Panes = append([]livePane(nil), tab.Panes...)
+	for i, tab := range published {
+		tab.Panes = append([]livePane{}, tab.Panes...)
 		tab.Remote = cfg.Workspaces[tab.ID].Remote
 		for j := range tab.Panes {
 			pane := &tab.Panes[j]

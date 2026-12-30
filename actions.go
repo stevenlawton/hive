@@ -211,12 +211,10 @@ func runAction(a actionRequest) (string, error) {
 			return "", actionError{404, "that pane is not open in hive"}
 		}
 	case "fresh":
-		tabs := publishedTabs.Load()
-		if tabs != nil {
-			for _, t := range *tabs {
-				if t.ID == a.Repo {
-					repoPath = t.repoPath
-				}
+		tabs, _ := currentTabs()
+		for _, t := range tabs {
+			if t.ID == a.Repo {
+				repoPath = t.repoPath
 			}
 		}
 		if repoPath == "" {

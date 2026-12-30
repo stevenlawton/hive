@@ -14,8 +14,8 @@ type liveNeed struct {
 }
 
 func apiNeeds(w http.ResponseWriter, r *http.Request) {
-	published := publishedTabs.Load()
-	if published == nil {
+	published, ok := currentTabs()
+	if !ok {
 		writeJSON(w, 503, map[string]string{"error": "no hive is publishing tabs here; open this page from the running hive"})
 		return
 	}
@@ -23,7 +23,7 @@ func apiNeeds(w http.ResponseWriter, r *http.Request) {
 	claude := func(session string) (claudeSessionMeta, bool) {
 		return findClaudeUnder(pids[session], sessionsDir())
 	}
-	needs := addPings(needsIn(*published, claude), *published, claude, pingedSessions(sessionsDir()), time.Now())
+	needs := addPings(needsIn(published, claude), published, claude, pingedSessions(sessionsDir()), time.Now())
 	needs = diskAlert.add(needs, readDisk("/"), time.Now())
 	notePhonePoll(r, time.Now())
 	writeJSON(w, 200, map[string]any{"needs": needs})

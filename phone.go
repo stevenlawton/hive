@@ -159,10 +159,19 @@ func apiPair(w http.ResponseWriter, r *http.Request) {
 }
 
 func publishedPane(session string) bool {
-	tabs := publishedTabs.Load()
-	return tabs != nil && slices.ContainsFunc(*tabs, func(t liveTab) bool {
-		return slices.ContainsFunc(t.Panes, func(p livePane) bool { return p.Session == session })
-	})
+	if isRemoteSession(session) {
+		return false
+	}
+	has := func(tabs []liveTab) bool {
+		return slices.ContainsFunc(tabs, func(t liveTab) bool {
+			return slices.ContainsFunc(t.Panes, func(p livePane) bool { return p.Session == session })
+		})
+	}
+	if published := publishedTabs.Load(); published != nil && has(*published) {
+		return true
+	}
+	tabs, ok := currentTabs()
+	return ok && has(tabs)
 }
 
 func apiSay(w http.ResponseWriter, r *http.Request) {

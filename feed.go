@@ -136,9 +136,9 @@ func feed(now time.Time, panes map[string]feedPane, sessions map[string]feedPane
 
 func apiMessages(w http.ResponseWriter, r *http.Request) {
 	panes, sessions := map[string]feedPane{}, map[string]feedPane{}
-	if published := publishedTabs.Load(); published != nil {
+	if published, ok := currentTabs(); ok {
 		pids, titles := panePIDs(), TmuxPaneTitles()
-		for _, tab := range *published {
+		for _, tab := range published {
 			for _, p := range tab.Panes {
 				pane := feedPane{p.Session, titles[p.Session]}
 				panes[p.Session] = pane
