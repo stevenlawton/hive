@@ -218,3 +218,14 @@ func TestForgetSessionsKeepsFocus(t *testing.T) {
 		t.Fatalf("focus moved to %s", got)
 	}
 }
+
+func TestInUseByAKeptLoopWithNoPane(t *testing.T) {
+	privateTmux(t)
+	_, wt := newWorktree(t, "one", "one")
+	if err := updateLoops(func(loops map[string]keptLoop) { loops["hive-x"] = keptLoop{Session: "hive-x", Cwd: wt} }); err != nil {
+		t.Fatal(err)
+	}
+	if !inUse(wt) {
+		t.Fatal("a hibernating loop's worktree must stay")
+	}
+}

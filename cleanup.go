@@ -60,24 +60,32 @@ func reapable(session string) bool {
 			return false
 		}
 	}
-	return !keptLoop(session)
+	return !isKeptLoop(session)
 }
 
-func keptLoop(session string) bool {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return true
-	}
-	var loops map[string]any
-	data, err := os.ReadFile(filepath.Join(home, ".local", "share", "hive", "loops.json"))
-	if errors.Is(err, os.ErrNotExist) {
-		return false
-	}
-	if err != nil || json.Unmarshal(data, &loops) != nil {
-		return true
-	}
+func isKeptLoop(session string) bool {
+	loops, ok := readLoopsStrictly()
 	_, kept := loops[session]
-	return kept
+	return !ok || kept
+}
+
+func loopsIn(within func(string) bool) bool {
+	loops, ok := readLoopsStrictly()
+	for _, loop := range loops {
+		if within(loop.Cwd) {
+			return true
+		}
+	}
+	return !ok
+}
+
+func readLoopsStrictly() (map[string]keptLoop, bool) {
+	var loops map[string]keptLoop
+	data, err := os.ReadFile(loopsPath())
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, true
+	}
+	return loops, err == nil && json.Unmarshal(data, &loops) == nil
 }
 
 func startReaper(pane string) {
@@ -156,7 +164,7 @@ func inUse(dir string) bool {
 		}
 		return path == dir || strings.HasPrefix(path, dir+string(filepath.Separator))
 	}
-	if sleepsIn(openSleepStore(), within) {
+	if loopsIn(within) || sleepsIn(openSleepStore(), within) {
 		return true
 	}
 	out, err := tmuxOutput("list-panes", "-a", "-F", "#{pane_current_path}\n#{session_path}")
