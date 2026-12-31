@@ -25,6 +25,13 @@ var claudeCodeEnvVars = []string{
 // session env vars stripped at the shell, so hive-spawned sessions are
 // top-level regardless of what the tmux pane inherited.
 func claudeCommand(args string) string {
+	if args == "remote-control" {
+		return localClaudeCommand(args)
+	}
+	return localClaudeCommand(args) + " --remote-control"
+}
+
+func localClaudeCommand(args string) string {
 	var b strings.Builder
 	b.WriteString("env")
 	for _, v := range claudeCodeEnvVars {
@@ -43,7 +50,7 @@ func claudeCommand(args string) string {
 			b.WriteString(shellQuote(path))
 		}
 	} else {
-		b.WriteString(" --advisor opus --model sonnet --remote-control")
+		b.WriteString(" --advisor opus --model sonnet")
 	}
 	return b.String()
 }
