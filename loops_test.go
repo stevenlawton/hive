@@ -75,7 +75,7 @@ func TestParseWakeAndCommand(t *testing.T) {
 		t.Error("soon is not a time")
 	}
 	line := loopCommand("/bin/hive", "/start-bugfix-loop")
-	if at, flag := strings.Index(line, "'/start-bugfix-loop'"), strings.Index(line, "--remote-control"); at < 0 || at > flag {
-		t.Errorf("the start line must come before --remote-control, which would take it as a name: %s", line)
+	if !strings.Contains(line, "'/start-bugfix-loop'") || strings.Contains(line, "--remote-control") {
+		t.Errorf("a loop starts with its start line and no remote control: %s", line)
 	}
 }

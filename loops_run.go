@@ -12,7 +12,7 @@ import (
 const loopBrief = "You are a loop that hive keeps running. After each finished round, once your subagents and that round's own jobs are done (a long-lived watcher that a new session can start again does not count), run `%[1]s loop round` and do what it prints. When there is nothing left to do, run `%[1]s loop hibernate <when>` (30m, 2h or 07:00) and end your turn. Hive may then close or restart you, which ends your background jobs."
 
 func loopCommand(exe, start string) string {
-	return claudeCommand("--permission-mode auto --append-system-prompt " +
+	return localClaudeCommand("--permission-mode auto --append-system-prompt " +
 		shellQuote(fmt.Sprintf(loopBrief, exe)) + " " + shellQuote(start))
 }
 

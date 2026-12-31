@@ -17,6 +17,12 @@ func (m *model) restartFocusedClaude() {
 		m.refuseConnector("restarted")
 		return
 	}
+	if _, kept := loadLoops()[session]; kept {
+		if _, err := loopAction(actionRequest{Action: "restart", Session: session}); err != nil {
+			m.err = fmt.Errorf("restart loop: %w", err)
+		}
+		return
+	}
 	if err := restartClaude(session, sessionsDir(), claudeProjectsDir()); err != nil {
 		m.err = fmt.Errorf("restart claude: %w", err)
 	}
